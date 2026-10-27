@@ -27,13 +27,17 @@ export function MerchantCard({ merchant }: { merchant: MerchantSummary }) {
             </span>
             <span
               className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold ${
-                merchant.isOpen !== false
-                  ? 'bg-ok/15 text-ok border border-ok/30'
-                  : 'bg-neutral-200 text-neutral-600'
+                merchant.isOpen === undefined
+                  ? 'bg-neutral-100 text-neutral-600'
+                  : merchant.isOpen
+                    ? 'bg-ok/15 text-ok border border-ok/30'
+                    : 'bg-neutral-200 text-neutral-600'
               }`}
             >
-              <span className={`w-1.5 h-1.5 rounded-full ${merchant.isOpen !== false ? 'bg-ok animate-pulse' : 'bg-neutral-400'}`} />
-              {merchant.isOpen !== false ? 'Open' : 'Closed'}
+              {merchant.isOpen !== undefined && (
+                <span className={`w-1.5 h-1.5 rounded-full ${merchant.isOpen ? 'bg-ok animate-pulse' : 'bg-neutral-400'}`} />
+              )}
+              {merchant.isOpen === undefined ? 'Availability unlisted' : merchant.isOpen ? 'Open' : 'Closed'}
             </span>
           </div>
 
@@ -49,10 +53,12 @@ export function MerchantCard({ merchant }: { merchant: MerchantSummary }) {
             <h3 className="font-extrabold text-ink text-lg leading-snug group-hover:text-brand-600 transition-colors">
               {merchant.name}
             </h3>
-            <div className="flex items-center gap-1 text-xs font-black text-amber-600 bg-amber-50 px-2 py-0.5 rounded-md shrink-0">
-              <Star size={12} className="fill-amber-400 text-amber-400" />
-              <span>{merchant.rating.toFixed(1)}</span>
-            </div>
+            {merchant.rating > 0 && (
+              <div className="flex items-center gap-1 text-xs font-black text-amber-600 bg-amber-50 px-2 py-0.5 rounded-md shrink-0">
+                <Star size={12} className="fill-amber-400 text-amber-400" />
+                <span>{merchant.rating.toFixed(1)}</span>
+              </div>
+            )}
           </div>
 
           {merchant.description && (

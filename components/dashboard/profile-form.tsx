@@ -95,13 +95,12 @@ export function ProfileForm({ role }: ProfileFormProps) {
       setSaving(true);
       const supabase = createClient();
 
-      // Only editable columns in public.profiles: full_name and phone
+      // Only editable columns in public.profiles: full_name, phone, and avatar_url
       const { error } = await supabase
         .from('profiles')
         .update({
           full_name: fullName.trim(),
           phone: phone.trim(),
-          updated_at: new Date().toISOString(),
         })
         .eq('id', userId);
 

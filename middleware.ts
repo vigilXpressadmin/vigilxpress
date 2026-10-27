@@ -1,6 +1,7 @@
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import { getSupabaseBrowserCredentials } from '@/lib/supabase/env';
+import { canAccessDashboard, getPrimaryUserRole, normalizeUserRoles } from '@/lib/auth/roles';
 
 export async function middleware(request: NextRequest) {
   let response = NextResponse.next({ request });
@@ -50,6 +51,50 @@ export async function middleware(request: NextRequest) {
     url.pathname = '/login';
     url.searchParams.set('next', path);
     return NextResponse.redirect(url);
+  }
+
+  if (user) {
+    const requiredRole = path.startsWith('/admin')
+      ? 'admin'
+      : path.startsWith('/merchant')
+        ? 'merchant'
+        : path.startsWith('/rider')
+          ? 'rider'
+          : path.startsWith('/account') || path === '/checkout' || path === '/customer-profile'
+            ? 'customer'
+            : null;
+
+    if (requiredRole) {
+      const { data: roleRows } = await supabase
+        .from('user_roles')
+        .select('role')
+        .eq('user_id', user.id);
+      const roles = normalizeUserRoles(roleRows || []);
+      const hasRequiredRole = requiredRole === 'customer'
+        ? roles.includes('customer')
+        : canAccessDashboard(roles, requiredRole);
+
+      let canViewRequestStatus = false;
+      if (!hasRequiredRole && (path === '/rider' || path === '/merchant')) {
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('requested_role, approval_status')
+          .eq('id', user.id)
+          .maybeSingle();
+        const requestedForPath = path === '/rider' ? 'rider' : 'merchant';
+        canViewRequestStatus = profile?.requested_role === requestedForPath &&
+          (profile.approval_status === 'pending' || profile.approval_status === 'rejected');
+      }
+
+      if (!hasRequiredRole && !canViewRequestStatus) {
+        const url = request.nextUrl.clone();
+        url.pathname = '/dashboard';
+        url.search = '';
+        const redirectResponse = NextResponse.redirect(url);
+        response.cookies.getAll().forEach((cookie) => redirectResponse.cookies.set(cookie));
+        return redirectResponse;
+      }
+    }
   }
 
   return response;

@@ -45,7 +45,7 @@ export default function AboutPage() {
       </div></section>
 
       <div className="container-x py-16 max-w-[760px]">
-        <Reveal><h2>Why &quot;VigiXpress&quot;?</h2>
+        <Reveal><h2>Why &quot;VigilXpress&quot;?</h2>
         <p className="mt-3">Because delivery fails quietly. Food goes cold, riders wait unpaid, payments vanish — and nobody can say whose fault it was. We built the platform so that <strong>nothing happens quietly</strong>: every status timestamped, every naira itemised, every handover confirmed with a PIN. Watchful by name, watchful by design.</p></Reveal>
       </div>
 

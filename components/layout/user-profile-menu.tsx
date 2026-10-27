@@ -26,6 +26,9 @@ export interface UserProfileData {
   name: string;
   email: string;
   role: UserRole;
+  roles: UserRole[];
+  requestedRole: UserRole;
+  approvalStatus: 'active' | 'pending' | 'approved' | 'rejected';
   avatarUrl?: string;
   online?: boolean;
 }
@@ -106,12 +109,19 @@ export function UserProfileMenu({
   };
 
   const handleDashboardNavigation = (e: React.MouseEvent<HTMLAnchorElement>, targetHref: string) => {
-    // Guard against role mismatch: ensure destination corresponds to authentic session role
-    const expectedPrefix = role === 'merchant' ? '/merchant' : role === 'rider' ? '/rider' : '/account';
-    if (!targetHref.startsWith(expectedPrefix)) {
+    const requiredRole = targetHref.startsWith('/admin')
+      ? 'admin'
+      : targetHref.startsWith('/merchant')
+        ? 'merchant'
+        : targetHref.startsWith('/rider')
+          ? 'rider'
+          : null;
+
+    if (requiredRole && !user.roles.includes(requiredRole)) {
       e.preventDefault();
-      showToast(`Redirecting to your authorized ${role} dashboard`, 'info');
-      router.push(expectedPrefix);
+      const fallbackHref = menuConfig.dashboardCta.href;
+      showToast(`This account does not have ${requiredRole} access`, 'error');
+      router.push(fallbackHref);
     }
   };
 

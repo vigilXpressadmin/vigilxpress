@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { useToast } from '@/components/ui/toast';
 import type { UserProfileData } from '@/components/layout/user-profile-menu';
-import type { UserRole } from '@/components/layout/user-menu-config';
+import { getPrimaryUserRole, normalizeUserRoles } from './roles';
 import { invalidateRoleDashboardData } from '@/lib/dashboard/use-role-dashboard-data';
 import type { Session } from '@supabase/supabase-js';
 
@@ -30,7 +30,6 @@ async function resolveUserProfile(
   }
 ): Promise<UserProfileData> {
   const metadata = authUser.user_metadata || {};
-  let role: UserRole = (metadata.role as UserRole) || 'customer';
   let fullName =
     (metadata.full_name as string) ||
     (metadata.name as string) ||
@@ -38,30 +37,43 @@ async function resolveUserProfile(
   let avatarUrl = (metadata.avatar_url as string) || undefined;
 
   try {
-    // Check authoritative user_roles table
-    const { data: roleRow } = await supabase
+    const { data: roleRows } = await supabase
       .from('user_roles')
       .select('role')
-      .eq('user_id', authUser.id)
-      .maybeSingle();
+      .eq('user_id', authUser.id);
+    const roles = normalizeUserRoles(roleRows || []);
 
-    if (roleRow?.role) {
-      role = roleRow.role as UserRole;
-    }
-
-    // Check public.profiles for full_name and avatar_path
+    // Read only live profile columns available to authenticated users.
     const { data: profile } = await supabase
       .from('profiles')
-      .select('full_name, avatar_path')
+      .select('full_name, avatar_url, requested_role, approval_status')
       .eq('id', authUser.id)
       .maybeSingle();
 
     if (profile) {
       if (profile.full_name) fullName = profile.full_name;
-      if (profile.avatar_path) avatarUrl = profile.avatar_path;
+      if (profile.avatar_url) avatarUrl = profile.avatar_url;
     }
+
+    const name = fullName.trim() || authUser.email?.split('@')[0] || 'User';
+
+    return {
+      id: authUser.id,
+      name,
+      email: authUser.email || '',
+      role: getPrimaryUserRole(roles),
+      roles,
+      requestedRole: profile?.requested_role === 'rider' || profile?.requested_role === 'merchant'
+        ? profile.requested_role
+        : 'customer',
+      approvalStatus: profile?.approval_status === 'pending' || profile?.approval_status === 'approved' || profile?.approval_status === 'rejected'
+        ? profile.approval_status
+        : 'active',
+      avatarUrl,
+      online: true,
+    };
   } catch (err) {
-    console.warn('resolveUserProfile: fallback to user metadata', err);
+    console.warn('resolveUserProfile: database lookup failed', err);
   }
 
   const name = fullName.trim() || authUser.email?.split('@')[0] || 'User';
@@ -70,7 +82,10 @@ async function resolveUserProfile(
     id: authUser.id,
     name,
     email: authUser.email || '',
-    role,
+    role: 'customer',
+    roles: [],
+    requestedRole: 'customer',
+    approvalStatus: 'active',
     avatarUrl,
     online: true,
   };

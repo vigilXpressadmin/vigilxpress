@@ -1,124 +1,87 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import { RiderAvailabilityCard } from '@/components/rider/rider-availability-card';
-import { StatCard } from '@/components/dashboard/stat-card';
-import { DashboardChart } from '@/components/dashboard/chart';
-import { getSalesAccountChartOptions } from '@/lib/dashboard/chart-options';
-import { Bike, DollarSign, Award, Clock } from 'lucide-react';
+import React from 'react';
+import { ShieldAlert, Clock3, Bike } from 'lucide-react';
 import { useUserSession } from '@/lib/auth/use-user-session';
-import { useRoleDashboardData } from '@/lib/dashboard/use-role-dashboard-data';
-import { createClient } from '@/lib/supabase/client';
 
 export default function RiderDashboard() {
-  const chartOptions = getSalesAccountChartOptions();
   const { user } = useUserSession();
-  const { data: roleData } = useRoleDashboardData(user);
 
-  const [completedRuns, setCompletedRuns] = useState<number>(0);
-  const [availableJobs, setAvailableJobs] = useState<number>(0);
+  if (!user) {
+    return null;
+  }
 
-  useEffect(() => {
-    let isMounted = true;
-    async function loadRiderStats() {
-      if (!user?.id) return;
-      try {
-        const supabase = createClient();
-        const { data: rider } = await supabase
-          .from('riders')
-          .select('id')
-          .eq('user_id', user.id)
-          .maybeSingle();
+  const isApprovalPending = user.approvalStatus === 'pending';
+  const isRejected = user.approvalStatus === 'rejected';
+  const isRequestedRider = user.requestedRole === 'rider';
 
-        if (rider?.id) {
-          // Completed runs count
-          const { count: compCount } = await supabase
-            .from('delivery_assignments')
-            .select('id', { count: 'exact', head: true })
-            .eq('rider_id', rider.id)
-            .eq('status', 'completed');
+  if (isRequestedRider && (isApprovalPending || isRejected)) {
+    return (
+      <div className="space-y-6">
+        <div className="card p-6 sm:p-8">
+          <div className="flex items-start gap-4">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-500/10 text-brand-600">
+              <Bike size={22} />
+            </div>
+            <div className="space-y-2">
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand-600">
+                Rider access
+              </p>
+              <h1 className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">
+                {isRejected ? 'Rider application needs review' : 'Your rider application is pending approval'}
+              </h1>
+              <p className="text-sm text-neutral-600">
+                {isRejected
+                  ? 'Your rider request was not approved on the current review cycle. Please update the required details and request approval again.'
+                  : 'Your rider profile has been submitted and is awaiting verification from the VigilXpress operations team.'}
+              </p>
+            </div>
+          </div>
 
-          if (compCount !== null && isMounted) {
-            setCompletedRuns(compCount);
-          }
+          <div className="mt-6 grid gap-4 md:grid-cols-2">
+            <div className="rounded-2xl border border-line bg-soft/60 p-4">
+              <div className="flex items-center gap-2 text-sm font-semibold text-ink">
+                <Clock3 size={16} className="text-brand-500" />
+                Status
+              </div>
+              <p className="mt-2 text-sm text-neutral-600">
+                {isRejected ? 'Rejected' : 'Pending review'}
+              </p>
+            </div>
 
-          // Active / Available jobs
-          const { count: jobsCount } = await supabase
-            .from('delivery_assignments')
-            .select('id', { count: 'exact', head: true })
-            .eq('rider_id', rider.id)
-            .in('status', ['offered', 'accepted']);
-
-          if (jobsCount !== null && isMounted) {
-            setAvailableJobs(jobsCount);
-          }
-        }
-      } catch (err) {
-        console.warn('RiderDashboard: error loading metrics', err);
-      }
-    }
-
-    loadRiderStats();
-    return () => {
-      isMounted = false;
-    };
-  }, [user?.id]);
-
-  const earnings = roleData?.formattedBalance ?? '₦0.00';
-  const jobsCountDisplay = String(availableJobs || (roleData?.badgeCount ?? 0));
+            <div className="rounded-2xl border border-line bg-soft/60 p-4">
+              <div className="flex items-center gap-2 text-sm font-semibold text-ink">
+                <ShieldAlert size={16} className="text-amber-600" />
+                Next step
+              </div>
+              <p className="mt-2 text-sm text-neutral-600">
+                {isRejected
+                  ? 'Resubmit the rider verification details and contact support to reactivate the review.'
+                  : 'You will be notified once documents and vehicle checks are complete.'}
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <div>
         <h1 className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">
-          Rider Logistics Console
+          Rider dashboard
         </h1>
         <p className="mt-1 text-sm text-neutral-600">
-          Monitor your active shift, accept dispatch jobs, and track payout balances.
+          Rider operations are not live in this environment yet. Once your account is approved, dispatch and earnings tools will appear here.
         </p>
       </div>
 
-      {/* KPI Stats Row */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          icon={Bike}
-          label="Available Jobs"
-          value={jobsCountDisplay}
-          trend={{ value: 'In range', positive: true }}
-          caption="Ready for pickup"
-        />
-        <StatCard
-          icon={DollarSign}
-          label="Available Earnings"
-          value={earnings}
-          caption="Per delivery fees"
-        />
-        <StatCard
-          icon={Clock}
-          label="Completed Runs"
-          value={String(completedRuns)}
-          caption="Total completed trips"
-        />
-        <StatCard
-          icon={Award}
-          label="On-Time Delivery"
-          value="100%"
-          trend={{ value: 'Top Tier', positive: true }}
-          caption="Abeokuta zone rating"
-        />
+      <div className="card p-6">
+        <p className="text-sm text-neutral-600">
+          No rider job or payout data is available yet. This account is active, but the rider workflow is still not connected to the live platform data.
+        </p>
       </div>
-
-      {/* Availability Status Card */}
-      <RiderAvailabilityCard />
-
-      {/* Rider Performance Chart */}
-      <DashboardChart
-        title="Weekly Deliveries & Payouts"
-        subtitle="Completed trips and earned delivery compensations"
-        options={chartOptions}
-        series={[]}
-        emptyText="No delivery trips recorded yet. Go online to begin receiving jobs."
-      />
     </div>
   );
 }

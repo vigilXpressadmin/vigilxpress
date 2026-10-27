@@ -3,7 +3,7 @@ import Faq from "@/components/Faq";
 export const metadata = { title: "FAQs" };
 
 const FAQS = [
-  { q: "Where does VigiXpress deliver?", a: "Delivery availability depends on your community. Contact us to confirm current coverage before placing an order. Abeokuta is a planned expansion, not an active delivery location." },
+  { q: "Where does VigilXpress deliver?", a: "Delivery availability depends on your community. Contact us to confirm current coverage before placing an order. Abeokuta is a planned expansion, not an active delivery location." },
   { q: "Can I order from more than one restaurant at once?", a: "Yes — where available, add dishes from different kitchens to one cart and pay once. One order, one tracker." },
   { q: "What is the delivery PIN?", a: "A short code shown only to you. Share it once the food is in your hands. Entering it completes the order and proves handover — no PIN, no completed order." },
   { q: "How do I track my order?", a: "Every order has a live tracker: payment verified, kitchen accepted, preparing, rider assigned, picked up, delivered. Each status is timestamped on our servers." },

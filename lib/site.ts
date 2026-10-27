@@ -1,5 +1,5 @@
 export const SITE = {
-  name: "VigiXpress",
+  name: "VigilXpress",
   tagline: "Food & grocery delivery with eyes on every order.",
   url: "https://vigilxpress.com",
   email: "chopfastadmin@gmail.com",

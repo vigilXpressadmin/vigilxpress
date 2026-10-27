@@ -136,14 +136,6 @@ h1, h2, h3 { line-height: 1.04; letter-spacing: -0.03em; font-weight: 800; }
     animation-play-state: paused;
   }
 
-  /* journey */
-  .jr { height: 280vh; padding: 0; background: var(--soft); }
-  .jin { position: sticky; top: 0; height: 100svh; display: flex; flex-direction: column; justify-content: center; }
-  .jst { @apply grid grid-cols-5 gap-3; }
-  .js { border-top: 4px solid var(--line); padding-top: 12px; opacity: .4; transition: .4s; }
-  .js.on { opacity: 1; border-color: var(--o); }
-  .js h3 { @apply text-xl; } .js p { @apply text-sm text-mut mt-1 leading-snug; }
-
   /* cart box + pin — dark glass */
   .cartbox {
     @apply text-white rounded-[22px] p-6;
@@ -199,16 +191,8 @@ h1, h2, h3 { line-height: 1.04; letter-spacing: -0.03em; font-weight: 800; }
   .prose-legal ul { @apply pl-[22px] mb-4; }
 }
 
-@media (max-width: 860px) {
-  .jr { height: 240vh; }
-  .jst { grid-template-columns: 1fr 1fr; gap: 8px; }
-  .js p { display: none; }
-}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .hline i { transform: none !important; }
   .rv, .fade-in { opacity: 1 !important; transform: none !important; }
-  .jr { height: auto; }
-  .jin { position: static; height: auto; padding: 70px 0; }
-  .js { opacity: 1; }
 }

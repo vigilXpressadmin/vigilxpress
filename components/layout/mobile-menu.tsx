@@ -10,6 +10,7 @@ import {
   type SubmenuItem,
 } from "./navigation-links";
 import { NavbarAuthSlot } from "./navbar-auth-slot";
+import { ApplyButton } from "@/components/apply/apply-button";
 
 // ─── Accordion submenu item ────────────────────────────────────────────────
 function MobileAccordionGroup({
@@ -79,13 +80,11 @@ function MobileSubmenuItem({
   onLinkClick: () => void;
 }) {
   const Icon = "icon" in item ? item.icon : null;
+  const className =
+    "flex items-center gap-3 px-3 py-2.5 min-h-[44px] rounded-lg text-[14px] font-medium text-ink/80 dark:text-white/70 hover:ring-1 hover:ring-black/10 dark:hover:ring-white/15 hover:bg-black/5 dark:hover:bg-white/10 hover:text-ink dark:hover:text-white transition-colors nav-interactive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500";
 
-  return (
-    <Link
-      href={item.href}
-      onClick={onLinkClick}
-      className="flex items-center gap-3 px-3 py-2.5 min-h-[44px] rounded-lg text-[14px] font-medium text-ink/80 dark:text-white/70 hover:ring-1 hover:ring-black/10 dark:hover:ring-white/15 hover:bg-black/5 dark:hover:bg-white/10 hover:text-ink dark:hover:text-white transition-colors no-underline nav-interactive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-    >
+  const content = (
+    <>
       {Icon && (
         <span className="flex-none w-7 h-7 rounded-md bg-brand-500/10 border border-brand-500/20 grid place-items-center">
           <Icon size={14} className="text-brand-500" />
@@ -99,6 +98,24 @@ function MobileSubmenuItem({
           </span>
         )}
       </span>
+    </>
+  );
+
+  if (item.applyType) {
+    return (
+      <ApplyButton
+        applicationType={item.applyType}
+        onClick={onLinkClick}
+        className={`${className} w-full text-left`}
+      >
+        {content}
+      </ApplyButton>
+    );
+  }
+
+  return (
+    <Link href={item.href} onClick={onLinkClick} className={`${className} no-underline`}>
+      {content}
     </Link>
   );
 }

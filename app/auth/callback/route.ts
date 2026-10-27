@@ -6,6 +6,10 @@ export async function GET(request: NextRequest) {
   const requestUrl = new URL(request.url);
   const code = requestUrl.searchParams.get('code');
   const nextParam = requestUrl.searchParams.get('next');
+  const requestedRoleCookie = request.cookies.get('vx_requested_role')?.value;
+  const requestedRole = requestedRoleCookie === 'rider' || requestedRoleCookie === 'merchant'
+    ? requestedRoleCookie
+    : null;
   const forwardedHost = request.headers.get('x-forwarded-host');
   const isLocalEnv = process.env.NODE_ENV === 'development';
   const origin = isLocalEnv || !forwardedHost ? requestUrl.origin : `https://${forwardedHost}`;
@@ -36,42 +40,24 @@ export async function GET(request: NextRequest) {
     const { data, error } = await supabase.auth.exchangeCodeForSession(code);
 
     if (!error && data?.user) {
-      const user = data.user;
-      let userRole: string = 'customer';
-
-      // 2. Resolve profile and role
-      try {
-        const { data: roleRow } = await supabase
-          .from('user_roles')
-          .select('role')
-          .eq('user_id', user.id)
-          .maybeSingle();
-
-        if (roleRow?.role) {
-          userRole = roleRow.role;
-        } else {
-          userRole = (user.user_metadata?.role as string) || 'customer';
-
-          const fullName =
-            (user.user_metadata?.full_name as string) ||
-            (user.user_metadata?.name as string) ||
-            user.email?.split('@')[0] ||
-            '';
-
-          await supabase.from('profiles').upsert({
-            id: user.id,
-            full_name: fullName,
-            avatar_path: (user.user_metadata?.avatar_url as string) || null,
-          });
-
-          await supabase.from('user_roles').upsert({
-            user_id: user.id,
-            role: userRole,
-          });
-        }
-      } catch (profileErr) {
-        console.warn('OAuth callback profile resolution non-fatal warning:', profileErr);
+      let roleRequestPending = false;
+      if (requestedRole) {
+        const { data: requestStatus, error: requestError } = await supabase.rpc('request_account_role', {
+          requested: requestedRole,
+        });
+        roleRequestPending = !requestError && requestStatus === 'pending';
       }
+
+      const { data: roleRows } = await supabase
+        .from('user_roles')
+        .select('role')
+        .eq('user_id', data.user.id);
+      const roles = new Set(roleRows?.map((row) => row.role) || []);
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('requested_role, approval_status')
+        .eq('id', data.user.id)
+        .maybeSingle();
 
       // 3. Determine redirect target based on explicit nextParam or resolved role
       const isGenericDashboardRequest =
@@ -80,32 +66,35 @@ export async function GET(request: NextRequest) {
         nextParam === '/customer-profile' ||
         nextParam === '/rider-dashboard';
 
-      if (!isGenericDashboardRequest && nextParam.startsWith('/')) {
+      if (
+        !isGenericDashboardRequest &&
+        nextParam?.startsWith('/') &&
+        !nextParam.startsWith('//')
+      ) {
         destinationPath = nextParam;
       } else {
-        switch (userRole) {
-          case 'merchant':
-            destinationPath = '/merchant';
-            break;
-          case 'rider':
-            destinationPath = '/rider';
-            break;
-          case 'admin':
-            destinationPath = '/admin';
-            break;
-          case 'customer':
-          default:
-            destinationPath =
-              nextParam === '/dashboard' || nextParam === '/customer-profile'
-                ? '/account'
-                : '/stores';
-            break;
-        }
+        destinationPath = roles.has('admin') || roles.has('super_admin')
+          ? '/admin'
+          : roles.has('merchant')
+            ? '/merchant'
+            : roles.has('rider')
+              ? '/rider'
+              : (roleRequestPending && requestedRole) || (
+                  profile?.requested_role &&
+              (profile.requested_role === 'rider' || profile.requested_role === 'merchant') &&
+              (profile.approval_status === 'pending' || profile.approval_status === 'rejected') &&
+                  !roles.has(profile.requested_role)
+                )
+                ? `/${requestedRole || profile?.requested_role}`
+                : nextParam === '/dashboard' || nextParam === '/customer-profile'
+                  ? '/account'
+                  : '/stores';
       }
 
       const finalUrl = new URL(destinationPath, origin);
       // Update Location header directly so all session cookies attached to response are preserved
       response.headers.set('Location', finalUrl.toString());
+      response.cookies.delete('vx_requested_role');
       return response;
     }
   }

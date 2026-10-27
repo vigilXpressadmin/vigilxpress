@@ -6,6 +6,7 @@ import Marquee from "@/components/Marquee";
 import OrderStatusCard from "@/components/OrderStatusCard";
 import Faq from "@/components/Faq";
 import Journey from "@/components/Journey";
+import { ApplyButton } from "@/components/apply/apply-button";
 
 const AREAS_TO_CONFIRM = [
   "Sagamu",
@@ -23,7 +24,7 @@ const PLANNED_AREAS = [
 
 const HOME_FAQ = [
   {
-    q: "Where does VigiXpress deliver?",
+    q: "Where does VigilXpress deliver?",
     a: "Delivery availability must be confirmed for your community before you order. Contact our team to check current coverage. Abeokuta is a planned expansion, not an active delivery location.",
   },
   {
@@ -117,20 +118,47 @@ export default function HomePage() {
       <Journey />
 
       {/* ONE CART */}
-      <section className="py-24">
-        <div className="container-x grid gap-12 items-center md:grid-cols-2">
+      <section className="bg-white px-5 py-14">
+        <div className="mx-auto grid max-w-wrap gap-8 md:grid-cols-2 md:items-center">
           <Reveal>
-            <h2>One cart. Many kitchens.</h2>
-            <p className="text-mut max-w-[56ch] mb-6">
+            <p className="text-xs font-semibold uppercase tracking-widest text-[#EF7F31]">
+              One order
+            </p>
+            <h2 className="mt-2 text-[26px] !font-semibold !leading-tight !tracking-tight text-[#333A3D]">
+              One cart. Many kitchens.
+            </h2>
+            <p className="mt-3 mb-6 max-w-[56ch] text-[15px] leading-relaxed text-[#5B6266]">
               Craving amala from one kitchen and suya from another? Add both to a single
               order, pay once, and track everything in one place.
             </p>
-            <div className="bg-white border border-line rounded-2xl p-4 mb-3 font-bold">
-              Mama Risikat&apos;s Kitchen<small className="block font-normal text-mut">Amala + Ewedu ×2</small>
-            </div>
-            <div className="bg-white border border-line rounded-2xl p-4 mb-3 font-bold">
-              Suya Spot Sagamu<small className="block font-normal text-mut">Beef suya ×1 · Extra yaji</small>
-            </div>
+            <ul className="flex flex-col gap-3">
+              <li className="flex h-20 min-w-0 items-center gap-3 rounded-2xl border border-[#E8E4DE] bg-white p-4">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#EF7F31]/10 text-sm font-semibold text-[#EF7F31]" aria-hidden="true">
+                  MR
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[15px] font-semibold text-[#333A3D]">
+                    Mama Risikat&apos;s Kitchen
+                  </span>
+                  <span className="block truncate text-[13px] text-[#5B6266]">
+                    Amala + Ewedu ×2
+                  </span>
+                </span>
+              </li>
+              <li className="flex h-20 min-w-0 items-center gap-3 rounded-2xl border border-[#E8E4DE] bg-white p-4">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#EF7F31]/10 text-sm font-semibold text-[#EF7F31]" aria-hidden="true">
+                  SS
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[15px] font-semibold text-[#333A3D]">
+                    Suya Spot Sagamu
+                  </span>
+                  <span className="block truncate text-[13px] text-[#5B6266]">
+                    Beef suya ×1 · Extra yaji
+                  </span>
+                </span>
+              </li>
+            </ul>
           </Reveal>
           <Reveal className="cartbox">
             <ul>
@@ -236,7 +264,14 @@ export default function HomePage() {
                 ))}
               </div>
               <p className="text-xs text-mut mt-5 pt-4 border-t border-line">
-                Want your favorite local store or kitchen added? <Link href="/contact" className="text-brand-600 font-bold hover:underline">Let us know</Link> or join as a partner.
+                Want your favorite local store or kitchen added? <Link href="/contact" className="text-brand-600 font-bold hover:underline">Let us know</Link> or{" "}
+                <ApplyButton
+                  applicationType="partner"
+                  className="font-bold text-brand-600 underline-offset-2 hover:underline"
+                >
+                  join as a partner
+                </ApplyButton>
+                .
               </p>
             </Reveal>
           </div>
@@ -254,12 +289,24 @@ export default function HomePage() {
             <Reveal className="c">
               <h3>Restaurants &amp; Stores</h3>
               <p>Apply, get verified, add your catalogue and start receiving orders. Most stores go live within a day of approval.</p>
-              <Link href="/contact" className="btn-primary !border-ink mt-4" style={{ border: "2px solid #171717" }}>Partner with us</Link>
+              <ApplyButton
+                applicationType="merchant"
+                className="btn-primary !border-ink mt-4"
+                style={{ border: "2px solid #171717" }}
+              >
+                Partner with us
+              </ApplyButton>
             </Reveal>
             <Reveal className="c">
               <h3>Riders</h3>
               <p>Own a bike with valid papers? Get approved within 48 hours and go online whenever you want. Weekly settlements.</p>
-              <Link href="/contact" className="btn-primary !border-ink mt-4" style={{ border: "2px solid #171717" }}>Apply to ride</Link>
+              <ApplyButton
+                applicationType="rider"
+                className="btn-primary !border-ink mt-4"
+                style={{ border: "2px solid #171717" }}
+              >
+                Apply to ride
+              </ApplyButton>
             </Reveal>
           </div>
         </div>

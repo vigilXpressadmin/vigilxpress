@@ -13,6 +13,7 @@ import {
 } from "./navigation-links";
 import { MobileMenu } from "./mobile-menu";
 import { NavbarAuthSlot } from "./navbar-auth-slot";
+import { ApplyButton } from "@/components/apply/apply-button";
 import "./navbar-animations.css";
 
 // ─── Desktop dropdown content renderers ────────────────────────────────────
@@ -60,17 +61,25 @@ function IconPanel({ items, onLinkClick }: { items: SubmenuItem[]; onLinkClick?:
         const Icon = item.icon;
         return (
           <li key={item.title}>
-            <Link
-              href={item.href}
-              onClick={onLinkClick}
-              className="flex items-center gap-2.5 rounded-xl p-3 text-[14px] font-medium no-underline outline-none nav-interactive ring-1 ring-transparent hover:ring-black/10 dark:hover:ring-white/10 hover:bg-black/5 dark:hover:bg-white/10 text-ink dark:text-white/80 hover:text-ink dark:hover:text-white transition-colors focus-visible:ring-brand-500 focus-visible:ring-2"
-            >
-              <Icon
-                size={16}
-                className="flex-none text-brand-500"
-              />
-              {item.title}
-            </Link>
+            {item.applyType ? (
+              <ApplyButton
+                applicationType={item.applyType}
+                onClick={onLinkClick}
+                className="flex w-full items-center gap-2.5 rounded-xl p-3 text-left text-[14px] font-medium outline-none nav-interactive ring-1 ring-transparent hover:ring-black/10 dark:hover:ring-white/10 hover:bg-black/5 dark:hover:bg-white/10 text-ink dark:text-white/80 hover:text-ink dark:hover:text-white transition-colors focus-visible:ring-brand-500 focus-visible:ring-2"
+              >
+                <Icon size={16} className="flex-none text-brand-500" />
+                {item.title}
+              </ApplyButton>
+            ) : (
+              <Link
+                href={item.href}
+                onClick={onLinkClick}
+                className="flex items-center gap-2.5 rounded-xl p-3 text-[14px] font-medium no-underline outline-none nav-interactive ring-1 ring-transparent hover:ring-black/10 dark:hover:ring-white/10 hover:bg-black/5 dark:hover:bg-white/10 text-ink dark:text-white/80 hover:text-ink dark:hover:text-white transition-colors focus-visible:ring-brand-500 focus-visible:ring-2"
+              >
+                <Icon size={16} className="flex-none text-brand-500" />
+                {item.title}
+              </Link>
+            )}
           </li>
         );
       })}
@@ -83,13 +92,23 @@ function SimplePanel({ items, onLinkClick }: { items: SubmenuItem[]; onLinkClick
     <ul className="grid gap-0.5 p-2 w-[220px]">
       {items.map((item) => (
         <li key={item.title}>
-          <Link
-            href={item.href}
-            onClick={onLinkClick}
-            className="block rounded-xl px-3 py-2.5 text-[14px] font-medium no-underline outline-none nav-interactive ring-1 ring-transparent hover:ring-black/10 dark:hover:ring-white/10 hover:bg-black/5 dark:hover:bg-white/10 text-ink dark:text-white/80 hover:text-ink dark:hover:text-white transition-colors focus-visible:ring-brand-500 focus-visible:ring-2"
-          >
-            {item.title}
-          </Link>
+          {item.applyType ? (
+            <ApplyButton
+              applicationType={item.applyType}
+              onClick={onLinkClick}
+              className="block w-full rounded-xl px-3 py-2.5 text-left text-[14px] font-medium outline-none nav-interactive ring-1 ring-transparent hover:ring-black/10 dark:hover:ring-white/10 hover:bg-black/5 dark:hover:bg-white/10 text-ink dark:text-white/80 hover:text-ink dark:hover:text-white transition-colors focus-visible:ring-brand-500 focus-visible:ring-2"
+            >
+              {item.title}
+            </ApplyButton>
+          ) : (
+            <Link
+              href={item.href}
+              onClick={onLinkClick}
+              className="block rounded-xl px-3 py-2.5 text-[14px] font-medium no-underline outline-none nav-interactive ring-1 ring-transparent hover:ring-black/10 dark:hover:ring-white/10 hover:bg-black/5 dark:hover:bg-white/10 text-ink dark:text-white/80 hover:text-ink dark:hover:text-white transition-colors focus-visible:ring-brand-500 focus-visible:ring-2"
+            >
+              {item.title}
+            </Link>
+          )}
         </li>
       ))}
     </ul>
@@ -97,16 +116,16 @@ function SimplePanel({ items, onLinkClick }: { items: SubmenuItem[]; onLinkClick
 }
 
 // ─── Resolve which panel to render ─────────────────────────────────────────
-function DropdownPanel({ children, onLinkClick }: { children: SubmenuItem[]; onLinkClick?: () => void }) {
-  const firstType = children[0]?.type;
+function DropdownPanel({ items, onLinkClick }: { items: SubmenuItem[]; onLinkClick?: () => void }) {
+  const firstType = items[0]?.type;
   switch (firstType) {
     case "description":
-      return <DescriptionPanel items={children} onLinkClick={onLinkClick} />;
+      return <DescriptionPanel items={items} onLinkClick={onLinkClick} />;
     case "icon":
-      return <IconPanel items={children} onLinkClick={onLinkClick} />;
+      return <IconPanel items={items} onLinkClick={onLinkClick} />;
     case "simple":
     default:
-      return <SimplePanel items={children} onLinkClick={onLinkClick} />;
+      return <SimplePanel items={items} onLinkClick={onLinkClick} />;
   }
 }
 
@@ -188,7 +207,7 @@ function DesktopNav({
                     "transition-opacity duration-150"
                   )}
                 >
-                  <DropdownPanel children={link.children!} onLinkClick={onLinkClick} />
+                  <DropdownPanel items={link.children!} onLinkClick={onLinkClick} />
                 </div>
               </div>
             )}

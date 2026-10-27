@@ -291,24 +291,24 @@ export async function getApprovedMerchants(): Promise<MerchantSummary[]> {
 
     const { data: dbStores } = await supabase
       .from('stores')
-      .select('id, slug, name, category, description, is_open, is_approved, merchant_id')
+      .select('id, name, is_approved, created_at')
       .eq('is_approved', true);
 
     if (dbStores && dbStores.length > 0) {
       return dbStores.map((store) => {
-        const demoMatch = demoMerchants.find((m) => m.slug === store.slug);
+        const demoMatch = demoMerchants.find((merchant) => merchant.name === store.name);
         return {
+          ...demoMatch,
           id: store.id,
-          slug: store.slug,
           name: store.name,
-          category: store.category || 'Food',
-          rating: demoMatch?.rating || 4.8,
-          deliveryEta: demoMatch?.deliveryEta || '25–40 min',
-          area: demoMatch?.area || 'Abeokuta',
-          description: store.description || demoMatch?.description || '',
-          isOpen: store.is_open ?? true,
-          minOrderKobo: demoMatch?.minOrderKobo || 150000,
-          tags: demoMatch?.tags || ['Verified'],
+          slug: demoMatch?.slug || store.id,
+          category: demoMatch?.category || 'Store',
+          rating: demoMatch?.rating || 0,
+          deliveryEta: demoMatch?.deliveryEta || 'Contact store',
+          isOpen: demoMatch?.isOpen,
+          description: demoMatch?.description || '',
+          minOrderKobo: demoMatch?.minOrderKobo || 0,
+          tags: demoMatch?.tags || [],
         };
       });
     }
