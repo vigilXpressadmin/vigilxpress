@@ -1,13 +1,12 @@
 import type { Metadata, Viewport } from "next";
-import { Plus_Jakarta_Sans, Geist } from "next/font/google";
+import { Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { SITE } from "@/lib/site";
 import { ToastProvider } from "@/components/ui/toast";
 import { AuthProvider } from "@/lib/auth/auth-provider";
 import { ApplyModalProvider } from "@/components/apply/apply-modal-provider";
 import { cn } from "@/lib/utils";
-
-const geist = Geist({subsets:['latin'],variable:'--font-sans'});
+import "../styles/glass.css";
 
 const jakarta = Plus_Jakarta_Sans({
   subsets: ["latin"], weight: ["400", "500", "700", "800"], variable: "--font-jakarta",
@@ -85,7 +84,7 @@ const jsonLd = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en-NG" className={cn("font-sans", geist.variable)}>
+    <html lang="en-NG" className={cn("font-sans", jakarta.variable)}>
       <body className="font-sans">
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
         <ToastProvider>

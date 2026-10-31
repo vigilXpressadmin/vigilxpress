@@ -7,7 +7,7 @@ import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu';
 import * as AvatarPrimitive from '@radix-ui/react-avatar';
 import { ArrowRight, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { createClient } from '@/lib/supabase/client';
+import { useUserSession } from '@/lib/auth/use-user-session';
 import { useToast } from '@/components/ui/toast';
 import {
   type UserRole,
@@ -38,7 +38,7 @@ interface UserProfileMenuProps {
    * User profile data passed from live session or auth provider.
    */
   user: UserProfileData;
-  onSignOut?: () => void;
+  onSignOut?: () => void | Promise<boolean | void>;
   className?: string;
 }
 
@@ -62,6 +62,8 @@ export function UserProfileMenu({
   const pathname = usePathname();
   const router = useRouter();
   const { showToast } = useToast();
+  const { signOut: sharedSignOut } = useUserSession();
+  const [isSigningOut, setIsSigningOut] = React.useState(false);
 
   const role = user.role || 'customer';
   const menuConfig = getRoleMenuConfig(role);
@@ -87,24 +89,19 @@ export function UserProfileMenu({
   }, [user.name, role]);
 
   const handleSignOut = async () => {
+    if (isSigningOut) return;
+    setIsSigningOut(true);
     try {
       if (onSignOut) {
-        onSignOut();
-        return;
+        await onSignOut();
+      } else {
+        await sharedSignOut();
       }
-      const supabase = createClient();
-      const { error } = await supabase.auth.signOut();
-      if (error) {
-        showToast(error.message, 'error');
-        return;
-      }
-      invalidateRoleDashboardData(user.id);
-      showToast('Signed out successfully', 'info');
-      router.push('/login');
-      router.refresh();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Error signing out';
       showToast(msg, 'error');
+    } finally {
+      setIsSigningOut(false);
     }
   };
 
@@ -354,20 +351,24 @@ export function UserProfileMenu({
 
             {/* Sign Out (Destructive item) */}
             <DropdownMenuPrimitive.Item
+              disabled={isSigningOut}
               onSelect={(e) => {
                 e.preventDefault();
-                handleSignOut();
+                if (!isSigningOut) {
+                  handleSignOut();
+                }
               }}
               className={cn(
                 'flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm font-medium cursor-pointer',
                 'ring-1 ring-transparent hover:ring-1 hover:ring-red-500/30',
                 'text-red-600 dark:text-red-400 hover:bg-red-500/10 hover:text-red-700 dark:hover:text-red-300',
                 'transition-colors duration-150',
-                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500'
+                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500',
+                isSigningOut && 'opacity-50 cursor-not-allowed pointer-events-none'
               )}
             >
               <menuConfig.signOutItem.icon size={18} className="shrink-0" />
-              <span>{menuConfig.signOutItem.label}</span>
+              <span>{isSigningOut ? 'Signing out…' : menuConfig.signOutItem.label}</span>
             </DropdownMenuPrimitive.Item>
           </div>
         </DropdownMenuPrimitive.Content>

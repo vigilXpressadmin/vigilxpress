@@ -15,9 +15,9 @@ import {
   Store,
   UserCheck,
 } from 'lucide-react';
-import { createClient } from '@/lib/supabase/client';
 import { useToast } from '@/components/ui/toast';
 import { type DashboardRole, getTitleForPath } from '@/lib/dashboard/menu';
+import { useUserSession } from '@/lib/auth/use-user-session';
 
 interface TopbarProps {
   role: DashboardRole;
@@ -33,7 +33,9 @@ export function DashboardTopbar({
   const pathname = usePathname();
   const router = useRouter();
   const { showToast } = useToast();
+  const { signOut } = useUserSession();
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   // Close dropdown on outside click
@@ -81,15 +83,15 @@ export function DashboardTopbar({
   const initial = role.charAt(0).toUpperCase();
 
   async function handleLogout() {
+    if (isLoggingOut) return;
+    setIsLoggingOut(true);
     try {
-      const supabase = createClient();
-      await supabase.auth.signOut();
-      showToast('Logged out successfully', 'info');
-      router.push('/login');
-      router.refresh();
+      await signOut();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Error logging out';
       showToast(msg, 'error');
+    } finally {
+      setIsLoggingOut(false);
     }
   }
 
@@ -190,14 +192,15 @@ export function DashboardTopbar({
 
               <button
                 type="button"
-                onClick={() => {
+                disabled={isLoggingOut}
+                onClick={async () => {
                   setDropdownOpen(false);
-                  handleLogout();
+                  await handleLogout();
                 }}
-                className="flex w-full items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-red-400 hover:bg-red-500/10 hover:text-red-300 transition-colors"
+                className="flex w-full items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-red-400 hover:bg-red-500/10 hover:text-red-300 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <LogOut size={15} />
-                <span>Log out</span>
+                <span>{isLoggingOut ? 'Logging out…' : 'Log out'}</span>
               </button>
             </div>
           )}

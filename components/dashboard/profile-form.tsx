@@ -19,6 +19,7 @@ import { createClient } from '@/lib/supabase/client';
 import { useToast } from '@/components/ui/toast';
 import { type DashboardRole } from '@/lib/dashboard/menu';
 import { LiquidWaveSpinner } from '@/components/ui/spinner-10';
+import { updateSessionUserName } from '@/lib/auth/use-user-session';
 
 interface ProfileFormProps {
   role: 'merchant' | 'rider' | 'admin';
@@ -52,16 +53,10 @@ export function ProfileForm({ role }: ProfileFormProps) {
           return;
         }
 
-        if (isMounted) {
-          setUserId(user.id);
-          setEmail(user.email || '');
-          // Prefill name from user metadata if present
-          const metaName =
-            (user.user_metadata?.full_name as string) ||
-            (user.user_metadata?.name as string) ||
-            '';
-          setFullName(metaName);
-        }
+        const metaName =
+          ((user.user_metadata?.full_name as string) ||
+           (user.user_metadata?.name as string) ||
+           '').trim();
 
         // Fetch profile record from public.profiles
         const { data: profile } = await supabase
@@ -70,9 +65,12 @@ export function ProfileForm({ role }: ProfileFormProps) {
           .eq('id', user.id)
           .maybeSingle();
 
-        if (isMounted && profile) {
-          if (profile.full_name) setFullName(profile.full_name);
-          if (profile.phone) setPhone(profile.phone);
+        if (isMounted) {
+          setUserId(user.id);
+          setEmail(user.email || '');
+          const profileName = (profile?.full_name as string || '').trim();
+          setFullName(profileName || metaName);
+          if (profile?.phone) setPhone(profile.phone);
         }
       } catch (err: unknown) {
         console.error('Error fetching user profile:', err);
@@ -94,19 +92,24 @@ export function ProfileForm({ role }: ProfileFormProps) {
     try {
       setSaving(true);
       const supabase = createClient();
+      const trimmedName = fullName.trim();
+      const trimmedPhone = phone.trim();
 
       // Only editable columns in public.profiles: full_name, phone, and avatar_url
       const { error } = await supabase
         .from('profiles')
         .update({
-          full_name: fullName.trim(),
-          phone: phone.trim(),
+          full_name: trimmedName,
+          phone: trimmedPhone,
         })
         .eq('id', userId);
 
       if (error) {
         throw error;
       }
+
+      // Update shared user session display-name without redundant database queries
+      updateSessionUserName(trimmedName);
 
       showToast('Profile updated successfully', 'success');
     } catch (err: unknown) {

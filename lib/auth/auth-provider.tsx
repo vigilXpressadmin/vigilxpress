@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { useToast } from '@/components/ui/toast';
@@ -30,10 +30,10 @@ async function resolveUserProfile(
   }
 ): Promise<UserProfileData> {
   const metadata = authUser.user_metadata || {};
-  let fullName =
-    (metadata.full_name as string) ||
-    (metadata.name as string) ||
-    '';
+  const metaName =
+    ((metadata.full_name as string) ||
+     (metadata.name as string) ||
+     '').trim();
   let avatarUrl = (metadata.avatar_url as string) || undefined;
 
   try {
@@ -50,12 +50,14 @@ async function resolveUserProfile(
       .eq('id', authUser.id)
       .maybeSingle();
 
-    if (profile) {
-      if (profile.full_name) fullName = profile.full_name;
-      if (profile.avatar_url) avatarUrl = profile.avatar_url;
-    }
+    const profileName = (profile?.full_name as string || '').trim();
+    if (profile?.avatar_url) avatarUrl = profile.avatar_url;
 
-    const name = fullName.trim() || authUser.email?.split('@')[0] || 'User';
+    // Display-name precedence:
+    // 1. Nonempty profiles.full_name
+    // 2. Authentication metadata name fallback
+    // 3. Email prefix fallback or 'User'
+    const name = profileName || metaName || authUser.email?.split('@')[0] || 'User';
 
     return {
       id: authUser.id,
@@ -76,7 +78,7 @@ async function resolveUserProfile(
     console.warn('resolveUserProfile: database lookup failed', err);
   }
 
-  const name = fullName.trim() || authUser.email?.split('@')[0] || 'User';
+  const name = metaName || authUser.email?.split('@')[0] || 'User';
 
   return {
     id: authUser.id,
@@ -99,6 +101,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const router = useRouter();
   const { showToast } = useToast();
+  const isSigningOutRef = useRef(false);
 
   const refreshUser = useCallback(async () => {
     const supabase = createClient();
@@ -198,10 +201,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const signOut = useCallback(async (): Promise<boolean> => {
+    if (isSigningOutRef.current) return false;
+    isSigningOutRef.current = true;
     const supabase = createClient();
     if (!supabase) {
       setUser(null);
       setSession(null);
+      isSigningOutRef.current = false;
       return true;
     }
 
@@ -223,6 +229,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const msg = err instanceof Error ? err.message : 'Error signing out';
       showToast(msg, 'error');
       return false;
+    } finally {
+      isSigningOutRef.current = false;
     }
   }, [router, showToast]);
 

@@ -11,11 +11,27 @@ import { invalidateRoleDashboardData } from '@/lib/dashboard/use-role-dashboard-
 // Module-level cache so navigating between pages causes ZERO duplicate network requests
 let cachedUser: UserProfileData | null = null;
 let hasInitialLoaded = false;
+let isSigningOut = false;
 const listeners = new Set<(user: UserProfileData | null) => void>();
 
 function notifyListeners(user: UserProfileData | null) {
   cachedUser = user;
   listeners.forEach((listener) => listener(user));
+}
+
+/**
+ * Updates the shared in-memory session user's display name without triggering
+ * redundant network queries. Only call after database persistence has confirmed success.
+ */
+export function updateSessionUserName(name: string) {
+  const trimmed = name.trim();
+  if (!trimmed) return;
+  if (cachedUser) {
+    notifyListeners({
+      ...cachedUser,
+      name: trimmed,
+    });
+  }
 }
 
 /**
@@ -27,10 +43,10 @@ async function buildUserProfile(supabase: NonNullable<ReturnType<typeof createCl
   user_metadata?: Record<string, unknown>;
 }): Promise<UserProfileData> {
   const metadata = authUser.user_metadata || {};
-  let fullName =
-    (metadata.full_name as string) ||
-    (metadata.name as string) ||
-    '';
+  const metaName =
+    ((metadata.full_name as string) ||
+     (metadata.name as string) ||
+     '').trim();
   let avatarUrl = (metadata.avatar_url as string) || undefined;
 
   try {
@@ -47,12 +63,14 @@ async function buildUserProfile(supabase: NonNullable<ReturnType<typeof createCl
       .eq('id', authUser.id)
       .maybeSingle();
 
-    if (profile) {
-      if (profile.full_name) fullName = profile.full_name;
-      if (profile.avatar_url) avatarUrl = profile.avatar_url;
-    }
+    const profileName = (profile?.full_name as string || '').trim();
+    if (profile?.avatar_url) avatarUrl = profile.avatar_url;
 
-    const name = fullName.trim() || authUser.email?.split('@')[0] || 'User';
+    // Display-name precedence:
+    // 1. Nonempty profiles.full_name
+    // 2. Authentication metadata name fallback
+    // 3. Email prefix fallback or 'User'
+    const name = profileName || metaName || authUser.email?.split('@')[0] || 'User';
 
     return {
       id: authUser.id,
@@ -74,7 +92,7 @@ async function buildUserProfile(supabase: NonNullable<ReturnType<typeof createCl
     console.warn('buildUserProfile: database lookup failed', err);
   }
 
-  const name = fullName.trim() || authUser.email?.split('@')[0] || 'User';
+  const name = metaName || authUser.email?.split('@')[0] || 'User';
 
   return {
     id: authUser.id,
@@ -201,9 +219,17 @@ export function useUserSession(): UseUserSessionReturn {
   }, [refreshUser]);
 
   const signOut = useCallback(async (): Promise<boolean> => {
+    if (isSigningOut) return false;
+    isSigningOut = true;
     try {
       const supabase = createClient();
-      if (!supabase) return true;
+      if (!supabase) {
+        hasInitialLoaded = true;
+        notifyListeners(null);
+        invalidateRoleDashboardData();
+        return true;
+      }
+
       const { error } = await supabase.auth.signOut();
       if (error) {
         showToast(error.message || 'Error signing out', 'error');
@@ -223,6 +249,8 @@ export function useUserSession(): UseUserSessionReturn {
       const msg = err instanceof Error ? err.message : 'Error signing out';
       showToast(msg, 'error');
       return false;
+    } finally {
+      isSigningOut = false;
     }
   }, [router, showToast]);
 

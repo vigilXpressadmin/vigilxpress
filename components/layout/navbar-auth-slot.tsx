@@ -16,7 +16,7 @@ interface NavbarAuthSlotProps {
   /**
    * Optional custom logout handler callback.
    */
-  onSignOut?: () => void;
+  onSignOut?: () => void | Promise<boolean | void>;
   /**
    * Callback invoked when a navigation link is clicked (useful for closing mobile drawers).
    */
