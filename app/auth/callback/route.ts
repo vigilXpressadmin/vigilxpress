@@ -6,6 +6,7 @@ export async function GET(request: NextRequest) {
   const requestUrl = new URL(request.url);
   const code = requestUrl.searchParams.get('code');
   const nextParam = requestUrl.searchParams.get('next');
+  const intent = requestUrl.searchParams.get('intent');
   const requestedRoleCookie = request.cookies.get('vx_requested_role')?.value;
   const requestedRole = requestedRoleCookie === 'rider' || requestedRoleCookie === 'merchant'
     ? requestedRoleCookie
@@ -41,23 +42,39 @@ export async function GET(request: NextRequest) {
 
     if (!error && data?.user) {
       let roleRequestPending = false;
-      if (requestedRole) {
+      if (requestedRole && intent !== 'login') {
         const { data: requestStatus, error: requestError } = await supabase.rpc('request_account_role', {
           requested: requestedRole,
         });
         roleRequestPending = !requestError && requestStatus === 'pending';
       }
 
-      const { data: roleRows } = await supabase
+      const { data: roleRows, error: roleError } = await supabase
         .from('user_roles')
         .select('role')
         .eq('user_id', data.user.id);
       const roles = new Set(roleRows?.map((row) => row.role) || []);
-      const { data: profile } = await supabase
+      const { data: profile, error: profileError } = await supabase
         .from('profiles')
         .select('requested_role, approval_status')
         .eq('id', data.user.id)
         .maybeSingle();
+
+      if (
+        intent === 'login' &&
+        !roleError &&
+        !profileError &&
+        (!roleRows || roleRows.length === 0) &&
+        !profile
+      ) {
+        try {
+          await supabase.auth.signOut();
+        } catch {
+        }
+        response.headers.set('Location', new URL('/login?error=no_account', origin).toString());
+        response.cookies.delete('vx_requested_role');
+        return response;
+      }
 
       // 3. Determine redirect target based on explicit nextParam or resolved role
       const isGenericDashboardRequest =
@@ -86,9 +103,7 @@ export async function GET(request: NextRequest) {
                   !roles.has(profile.requested_role)
                 )
                 ? `/${requestedRole || profile?.requested_role}`
-                : nextParam === '/dashboard' || nextParam === '/customer-profile'
-                  ? '/account'
-                  : '/stores';
+                : '/dashboard';
       }
 
       const finalUrl = new URL(destinationPath, origin);

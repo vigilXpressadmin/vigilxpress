@@ -1,15 +1,23 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ShieldCheck, MapPin, CreditCard, ArrowLeft, CheckCircle2 } from 'lucide-react';
+import {
+  ShieldCheck,
+  MapPin,
+  CreditCard,
+  ArrowLeft,
+  CheckCircle2,
+  AlertTriangle,
+} from 'lucide-react';
 import { useCart } from '@/lib/cart/use-cart';
 import { formatKobo } from '@/lib/shared/money';
 import { createClient } from '@/lib/supabase/client';
 import { PaystackCheckoutButton } from '@/components/payments/paystack-checkout-button';
 import { useToast } from '@/components/ui/toast';
 import { LiquidWaveSpinner } from '@/components/ui/spinner-10';
+import { GlassButton } from '@/components/ui/glass';
 
 export default function CheckoutPage() {
   const router = useRouter();
@@ -38,7 +46,11 @@ export default function CheckoutPage() {
   const [orderGroupId, setOrderGroupId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState('');
+  const [submissionError, setSubmissionError] = useState<
+    'timeout' | 'signin' | 'gateway' | null
+  >(null);
   const [paymentSuccess, setPaymentSuccess] = useState(false);
+  const submissionInFlight = useRef(false);
 
   // Auth guard: redirect unauthenticated users to /login with return URL
   useEffect(() => {
@@ -117,6 +129,8 @@ export default function CheckoutPage() {
   const [reference, setReference] = useState<string | null>(null);
 
   async function handleCreateOrder() {
+    if (submissionInFlight.current) return;
+
     if (!address.line1.trim()) {
       showToast('Please enter your street address for delivery', 'error');
       return;
@@ -126,21 +140,37 @@ export default function CheckoutPage() {
       return;
     }
 
+    submissionInFlight.current = true;
     setSubmitting(true);
-    setMessage('Connecting to secure order gateway…');
+    setMessage('');
+    setSubmissionError(null);
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 15_000);
+    let phase: 'auth' | 'gateway' = 'auth';
 
     try {
       const supabase = createClient();
+      const authResult = await Promise.race([
+        supabase.auth.getUser(),
+        new Promise<never>((_, reject) => {
+          controller.signal.addEventListener(
+            'abort',
+            () => reject(new DOMException('Checkout timed out', 'TimeoutError')),
+            { once: true }
+          );
+        }),
+      ]);
       const {
         data: { user: currentUser },
-      } = await supabase.auth.getUser();
+        error: authError,
+      } = authResult;
 
-      if (!currentUser?.email) {
-        // Session expired or missing — bounce back to login
-        router.replace('/login?next=' + encodeURIComponent('/checkout'));
+      if (authError || !currentUser?.email) {
+        setSubmissionError('signin');
         return;
       }
 
+      phase = 'gateway';
       const userEmail = currentUser.email;
 
       const res = await fetch('/api/payments/initialize', {
@@ -157,14 +187,15 @@ export default function CheckoutPage() {
           })),
           email: userEmail,
         }),
+        signal: controller.signal,
       });
 
       const data = await res.json();
 
       if (!res.ok || !data.success || !data.orderGroupId) {
-        const errorMsg = data.error || 'Unable to initialize payment gateway';
-        setMessage(errorMsg);
-        showToast(errorMsg, 'error');
+        setSubmissionError(
+          res.status === 504 || data.error === 'payment_gateway_timeout' ? 'timeout' : 'gateway'
+        );
         return;
       }
 
@@ -174,10 +205,16 @@ export default function CheckoutPage() {
       setMessage('Order initialized. Click below to pay securely with Paystack.');
       showToast('Order created! Please complete payment below.', 'success');
     } catch (err: unknown) {
-      const errorMsg = err instanceof Error ? err.message : 'Error processing checkout';
-      setMessage(errorMsg);
-      showToast(errorMsg, 'error');
+      if (controller.signal.aborted || (err instanceof Error && err.name === 'TimeoutError')) {
+        setSubmissionError('timeout');
+      } else if (phase === 'auth') {
+        setSubmissionError('signin');
+      } else {
+        setSubmissionError('gateway');
+      }
     } finally {
+      window.clearTimeout(timeoutId);
+      submissionInFlight.current = false;
       setSubmitting(false);
     }
   }
@@ -218,7 +255,7 @@ export default function CheckoutPage() {
   }
 
   return (
-    <div className="container-x pt-28 pb-20">
+    <div className="container-x px-4 pt-28 pb-20 sm:px-5">
       <div className="mb-6">
         <Link
           href="/cart"
@@ -329,7 +366,7 @@ export default function CheckoutPage() {
           </div>
 
           {/* Right Column: Order Summary & Paystack Action */}
-          <aside className="card h-fit p-6 shadow-md border border-line bg-white space-y-5">
+          <aside className="card h-fit p-4 shadow-md border border-line bg-white space-y-5 sm:p-6">
             <div className="flex items-center gap-2 pb-3 border-b border-line">
               <CreditCard size={18} className="text-brand-500" />
               <h3 className="font-extrabold text-lg text-ink">Order Items</h3>
@@ -379,6 +416,36 @@ export default function CheckoutPage() {
 
             {/* Payment Trigger Buttons */}
             <div>
+              {submissionError && (
+                <div
+                  role="alert"
+                  aria-live="assertive"
+                  className="mb-3 rounded-xl border border-line bg-warn/10 p-3 font-sans text-sm leading-5 text-ink"
+                >
+                  <div className="flex items-start gap-2">
+                    <AlertTriangle
+                      size={16}
+                      className="mt-0.5 shrink-0 text-amber-900"
+                      aria-hidden="true"
+                    />
+                    <p>
+                      {submissionError === 'timeout'
+                        ? 'Payment is taking longer than expected. Your cart is safe. Please try again.'
+                        : submissionError === 'signin'
+                          ? 'We could not confirm your sign-in. Refresh the page and try again.'
+                          : 'We could not reach the payment gateway. Please try again in a moment.'}
+                    </p>
+                  </div>
+                  <GlassButton
+                    variant="ghost"
+                    className="mt-2 min-h-[44px] w-full"
+                    disabled={submitting}
+                    onClick={handleCreateOrder}
+                  >
+                    Try again
+                  </GlassButton>
+                </div>
+              )}
               {!orderGroupId ? (
                 <button
                   type="button"
@@ -389,7 +456,7 @@ export default function CheckoutPage() {
                   {submitting ? (
                     <span className="inline-flex items-center justify-center gap-2">
                       <LiquidWaveSpinner size="sm" hideText />
-                      <span>Initializing Paystack…</span>
+                      <span>Starting secure payment...</span>
                     </span>
                   ) : (
                     <span>Proceed to Paystack Payment</span>

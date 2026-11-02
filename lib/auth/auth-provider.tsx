@@ -21,6 +21,31 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+type QueryRead<T> = { ok: true; data: T } | { ok: false };
+
+async function readAuthQuery<T>(
+  requestName: 'user_roles' | 'profiles',
+  request: PromiseLike<{ data: T; error: unknown }>
+): Promise<QueryRead<T>> {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+
+  try {
+    const result = await Promise.race([
+      Promise.resolve(request),
+      new Promise<never>((_, reject) => {
+        timeout = setTimeout(() => reject(new Error('timeout')), 8000);
+      }),
+    ]);
+    if (result.error) throw new Error('query failed');
+    return { ok: true, data: result.data };
+  } catch {
+    console.warn(`Auth ${requestName} read failed or timed out`);
+    return { ok: false };
+  } finally {
+    if (timeout) clearTimeout(timeout);
+  }
+}
+
 async function resolveUserProfile(
   supabase: ActiveSupabaseClient,
   authUser: {
@@ -36,58 +61,55 @@ async function resolveUserProfile(
      '').trim();
   let avatarUrl = (metadata.avatar_url as string) || undefined;
 
-  try {
-    const { data: roleRows } = await supabase
-      .from('user_roles')
-      .select('role')
-      .eq('user_id', authUser.id);
-    const roles = normalizeUserRoles(roleRows || []);
+  const [roleResult, profileResult] = await Promise.all([
+    readAuthQuery(
+      'user_roles',
+      supabase.from('user_roles').select('role').eq('user_id', authUser.id)
+    ),
+    readAuthQuery(
+      'profiles',
+      supabase
+        .from('profiles')
+        .select('full_name, avatar_url, requested_role, approval_status')
+        .eq('id', authUser.id)
+        .maybeSingle()
+    ),
+  ]);
 
-    // Read only live profile columns available to authenticated users.
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('full_name, avatar_url, requested_role, approval_status')
-      .eq('id', authUser.id)
-      .maybeSingle();
-
-    const profileName = (profile?.full_name as string || '').trim();
-    if (profile?.avatar_url) avatarUrl = profile.avatar_url;
-
-    // Display-name precedence:
-    // 1. Nonempty profiles.full_name
-    // 2. Authentication metadata name fallback
-    // 3. Email prefix fallback or 'User'
-    const name = profileName || metaName || authUser.email?.split('@')[0] || 'User';
-
+  if (!roleResult.ok || !profileResult.ok) {
     return {
       id: authUser.id,
-      name,
+      name: metaName || authUser.email?.split('@')[0] || 'User',
       email: authUser.email || '',
-      role: getPrimaryUserRole(roles),
-      roles,
-      requestedRole: profile?.requested_role === 'rider' || profile?.requested_role === 'merchant'
-        ? profile.requested_role
-        : 'customer',
-      approvalStatus: profile?.approval_status === 'pending' || profile?.approval_status === 'approved' || profile?.approval_status === 'rejected'
-        ? profile.approval_status
-        : 'active',
+      role: null,
+      roles: [],
+      rolesResolved: false,
+      requestedRole: 'customer',
+      approvalStatus: 'active',
       avatarUrl,
       online: true,
     };
-  } catch (err) {
-    console.warn('resolveUserProfile: database lookup failed', err);
   }
 
-  const name = metaName || authUser.email?.split('@')[0] || 'User';
+  const roles = normalizeUserRoles(roleResult.data || []);
+  const profile = profileResult.data;
+  const profileName = (profile?.full_name as string || '').trim();
+  if (profile?.avatar_url) avatarUrl = profile.avatar_url;
+  const name = profileName || metaName || authUser.email?.split('@')[0] || 'User';
 
   return {
     id: authUser.id,
     name,
     email: authUser.email || '',
-    role: 'customer',
-    roles: [],
-    requestedRole: 'customer',
-    approvalStatus: 'active',
+    role: roles.length > 0 ? getPrimaryUserRole(roles) : null,
+    roles,
+    rolesResolved: true,
+    requestedRole: profile?.requested_role === 'rider' || profile?.requested_role === 'merchant'
+      ? profile.requested_role
+      : 'customer',
+    approvalStatus: profile?.approval_status === 'pending' || profile?.approval_status === 'approved' || profile?.approval_status === 'rejected'
+      ? profile.approval_status
+      : 'active',
     avatarUrl,
     online: true,
   };
@@ -143,33 +165,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    // Failsafe timeout: strictly set loading to false after 3s so session check never hangs indefinitely
+    // Keep hydration bounded if the local session read stalls.
     const failsafeTimeout = setTimeout(() => {
       if (isMounted) {
         setLoading(false);
       }
-    }, 3000);
+    }, 8000);
 
     // 1. Initial hydration from persistent session
     supabase.auth.getSession().then(async ({ data: { session: initSession }, error }) => {
       if (!isMounted) return;
-      clearTimeout(failsafeTimeout);
-      if (error || !initSession?.user) {
-        setSession(null);
-        setUser(null);
-        setLoading(false);
-        return;
-      }
+      try {
+        if (error || !initSession?.user) {
+          setSession(null);
+          setUser(null);
+          return;
+        }
 
-      setSession(initSession);
-      const profile = await resolveUserProfile(supabase, initSession.user);
-      if (isMounted) {
-        setUser(profile);
-        setLoading(false);
+        setSession(initSession);
+        const profile = await resolveUserProfile(supabase, initSession.user);
+        if (isMounted) setUser(profile);
+      } finally {
+        clearTimeout(failsafeTimeout);
+        if (isMounted) setLoading(false);
       }
     }).catch(() => {
       clearTimeout(failsafeTimeout);
-      if (isMounted) setLoading(false);
+      if (isMounted) {
+        setSession(null);
+        setUser(null);
+        setLoading(false);
+      }
     });
 
     // 2. Real-time auth state subscription
@@ -178,18 +204,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } = supabase.auth.onAuthStateChange(async (event, newSession) => {
       if (!isMounted) return;
 
-      if (!newSession?.user || event === 'SIGNED_OUT') {
-        setSession(null);
-        setUser(null);
-        setLoading(false);
-        return;
-      }
+      try {
+        if (!newSession?.user || event === 'SIGNED_OUT') {
+          setSession(null);
+          setUser(null);
+          return;
+        }
 
-      setSession(newSession);
-      const profile = await resolveUserProfile(supabase, newSession.user);
-      if (isMounted) {
-        setUser(profile);
-        setLoading(false);
+        setSession(newSession);
+        const profile = await resolveUserProfile(supabase, newSession.user);
+        if (isMounted) setUser(profile);
+      } finally {
+        if (isMounted) setLoading(false);
       }
     });
 

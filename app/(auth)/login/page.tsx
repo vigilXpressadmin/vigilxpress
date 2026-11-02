@@ -1,6 +1,7 @@
 'use client';
 
 import { Suspense, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { useToast } from '@/components/ui/toast';
@@ -20,6 +21,12 @@ function LoginForm() {
   const [lastAttemptEmail, setLastAttemptEmail] = useState('');
 
   const next = params.get('next') || '';
+
+  useEffect(() => {
+    if (params.get('error') === 'no_account') {
+      setInlineError('No account found for this Google email. Please sign up first.');
+    }
+  }, [params]);
 
   useEffect(() => {
     try {
@@ -143,8 +150,8 @@ function LoginForm() {
     setGoogleLoading(true);
     try {
       const origin = window.location.origin;
-      const callbackUrl = `${origin}/auth/callback${
-        next ? `?next=${encodeURIComponent(next)}` : ''
+      const callbackUrl = `${origin}/auth/callback?intent=login${
+        next ? `&next=${encodeURIComponent(next)}` : ''
       }`;
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
@@ -186,6 +193,11 @@ function LoginForm() {
       onGoogleSignIn={handleGoogleSignIn}
       googleLoading={googleLoading}
       inlineError={inlineError}
+      inlineErrorAction={params.get('error') === 'no_account' ? (
+        <Link href="/register" className="mt-1 inline-block font-semibold text-brand-300 underline underline-offset-2">
+          Go to sign up
+        </Link>
+      ) : null}
       onInlineErrorChange={setInlineError}
       initialEmail={prefilledEmail}
       clearPasswordSignal={clearPasswordSignal}

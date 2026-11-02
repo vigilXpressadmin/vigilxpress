@@ -157,7 +157,7 @@ function RegisterForm() {
 
       if (requestedRole === 'customer') {
         showToast('Account created. Welcome to VigilXpress.', 'success');
-        router.push(next && next.startsWith('/') && !next.startsWith('//') ? next : '/stores');
+        router.push('/dashboard');
       } else if (data.session) {
         showToast('Your account request is pending review.', 'success');
         router.push(`/${requestedRole}`);

@@ -44,6 +44,7 @@ export async function middleware(request: NextRequest) {
     }
   );
 
+  // TODO: Bound middleware getUser and user_roles reads; middleware cannot reuse client-side timeouts.
   const { data: { user } } = await supabase.auth.getUser();
 
   if (isProtectedPath && !user) {

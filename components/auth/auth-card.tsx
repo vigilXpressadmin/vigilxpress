@@ -35,6 +35,7 @@ interface AuthCardProps {
   requestedRole?: RequestedAccountRole;
   onRequestedRoleChange?: (role: RequestedAccountRole) => void;
   inlineError?: string | null;
+  inlineErrorAction?: React.ReactNode;
   onInlineErrorChange?: (value: string | null) => void;
   initialEmail?: string;
   clearPasswordSignal?: number;
@@ -87,6 +88,7 @@ export function AuthCard({
   requestedRole = 'customer',
   onRequestedRoleChange,
   inlineError,
+  inlineErrorAction,
   onInlineErrorChange,
   initialEmail = '',
   clearPasswordSignal,
@@ -416,6 +418,7 @@ export function AuthCard({
                   className="rounded-xl border border-red-400/40 bg-red-500/10 px-3 py-2 text-sm text-red-100"
                 >
                   {localInlineError}
+                  {inlineErrorAction}
                 </div>
               )}
               {!isLogin && (
@@ -580,35 +583,39 @@ export function AuthCard({
               </button>
             </form>
 
-            {/* Divider */}
-            <div className="relative my-6 text-center">
-              <div className="absolute inset-0 flex items-center" aria-hidden="true">
-                <div className="w-full border-t border-white/10" />
-              </div>
-              <span className="relative bg-ink/90 px-3 text-xs uppercase tracking-wider text-white/40 font-semibold">
-                or
-              </span>
-            </div>
+            {(isLogin || requestedRole === 'customer') && (
+              <>
+                {/* Divider */}
+                <div className="relative my-6 text-center">
+                  <div className="absolute inset-0 flex items-center" aria-hidden="true">
+                    <div className="w-full border-t border-white/10" />
+                  </div>
+                  <span className="relative bg-ink/90 px-3 text-xs uppercase tracking-wider text-white/40 font-semibold">
+                    or
+                  </span>
+                </div>
 
-            {/* Continue with Google Glass Button */}
-            <button
-              type="button"
-              onClick={handleGoogleClick}
-              disabled={isSubmitting || isGoogleLoading}
-              className="w-full inline-flex items-center justify-center gap-2.5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 hover:border-white/30 text-white font-medium text-sm py-3 px-4 backdrop-blur-md active:scale-[0.98] disabled:opacity-50 transition-all duration-200 shadow-sm"
-            >
-              {isGoogleLoading ? (
-                <>
-                  <LiquidWaveSpinner size="sm" hideText />
-                  <span>Redirecting...</span>
-                </>
-              ) : (
-                <>
-                  <GoogleIcon className="w-4 h-4 flex-none" />
-                  <span>Continue with Google</span>
-                </>
-              )}
-            </button>
+                {/* Continue with Google Glass Button */}
+                <button
+                  type="button"
+                  onClick={handleGoogleClick}
+                  disabled={isSubmitting || isGoogleLoading}
+                  className="w-full inline-flex items-center justify-center gap-2.5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 hover:border-white/30 text-white font-medium text-sm py-3 px-4 backdrop-blur-md active:scale-[0.98] disabled:opacity-50 transition-all duration-200 shadow-sm"
+                >
+                  {isGoogleLoading ? (
+                    <>
+                      <LiquidWaveSpinner size="sm" hideText />
+                      <span>Redirecting...</span>
+                    </>
+                  ) : (
+                    <>
+                      <GoogleIcon className="w-4 h-4 flex-none" />
+                      <span>Continue with Google</span>
+                    </>
+                  )}
+                </button>
+              </>
+            )}
 
             {/* Footer switcher link */}
             <div className="mt-7 text-center text-xs text-white/60">

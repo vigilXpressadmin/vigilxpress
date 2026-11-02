@@ -7,7 +7,24 @@ const BASE_DELIVERY_FEE_KOBO = 80000;
 // Fixed platform service fee (₦350 = 35000 kobo)
 const PLATFORM_SERVICE_FEE_KOBO = 35000;
 
+async function withTimeout<T>(
+  operation: PromiseLike<T>,
+  timeoutMs: number
+): Promise<T | null> {
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<null>((resolve) => {
+    timeoutId = setTimeout(() => resolve(null), timeoutMs);
+  });
+
+  try {
+    return await Promise.race([Promise.resolve(operation), timeout]);
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
+  }
+}
+
 export async function POST(request: NextRequest) {
+  let gatewayTimeout: AbortSignal | undefined;
   try {
     const body = await request.json();
     const { address, items, orderGroupId: existingOrderGroupId } = body;
@@ -63,17 +80,29 @@ export async function POST(request: NextRequest) {
 
     // 2. Call Paystack Initialize API
     const paystackSecret = process.env.PAYSTACK_SECRET_KEY;
-    if (!paystackSecret) {
-      return NextResponse.json(
-        { error: 'PAYSTACK_SECRET_KEY is not configured in server environment' },
-        { status: 500 }
-      );
+    const publicKey = process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY;
+    const secretMode = paystackSecret?.startsWith('sk_test_')
+      ? 'test'
+      : paystackSecret?.startsWith('sk_live_')
+        ? 'live'
+        : null;
+    const publicMode = publicKey?.startsWith('pk_test_')
+      ? 'test'
+      : publicKey?.startsWith('pk_live_')
+        ? 'live'
+        : null;
+
+    if (!paystackSecret || !publicKey || !secretMode || !publicMode || secretMode !== publicMode) {
+      return NextResponse.json({ error: 'payment_configuration_error' }, { status: 500 });
     }
 
-    const callbackUrl = `${
-      process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'
-    }/account`;
+    const siteUrl = process.env.NEXT_PUBLIC_SITE_URL;
+    if (!siteUrl && process.env.NODE_ENV !== 'development') {
+      return NextResponse.json({ error: 'payment_configuration_error' }, { status: 500 });
+    }
+    const callbackUrl = `${siteUrl || 'http://localhost:3000'}/account`;
 
+    gatewayTimeout = AbortSignal.timeout(12_000);
     const paystackResponse = await fetch('https://api.paystack.co/transaction/initialize', {
       method: 'POST',
       headers: {
@@ -97,6 +126,7 @@ export async function POST(request: NextRequest) {
         },
         currency: 'NGN',
       }),
+      signal: gatewayTimeout,
     });
 
     const paystackData = await paystackResponse.json();
@@ -112,35 +142,48 @@ export async function POST(request: NextRequest) {
     const authorizationUrl = paystackData.data.authorization_url;
 
     // 3. Persist order in Supabase defensively (do not fail transaction if table migration is pending)
-    try {
-      if (user?.id) {
-        // Try inserting into order_groups
-        const { error: groupError } = await supabase.from('order_groups').upsert({
-          id: orderGroupId,
-          customer_id: user.id,
-          status: 'payment_pending',
-          idempotency_key: `og-${orderGroupId}-${reference}`,
-          delivery_address: address || {},
-          payable_kobo: totalKobo,
-          currency: 'NGN',
-        });
-
-        if (!groupError) {
-          // Record payment initialization
-          await supabase.from('payments').upsert({
-            order_group_id: orderGroupId,
-            provider: 'paystack',
-            reference,
-            access_code: accessCode,
-            amount_kobo: totalKobo,
+    if (user?.id) {
+      try {
+        const groupResult = await withTimeout(
+          supabase.from('order_groups').upsert({
+            id: orderGroupId,
+            customer_id: user.id,
+            status: 'payment_pending',
+            idempotency_key: `og-${orderGroupId}-${reference}`,
+            delivery_address: address || {},
+            payable_kobo: totalKobo,
             currency: 'NGN',
-            status: 'initialized',
-            idempotency_key: `pay-${orderGroupId}-${reference}`,
-          });
+          }),
+          4000
+        );
+
+        if (!groupResult || groupResult.error) {
+          console.warn('Initialize payment: order_groups upsert did not complete');
+        } else {
+          try {
+            const paymentResult = await withTimeout(
+              supabase.from('payments').upsert({
+                order_group_id: orderGroupId,
+                provider: 'paystack',
+                reference,
+                access_code: accessCode,
+                amount_kobo: totalKobo,
+                currency: 'NGN',
+                status: 'initialized',
+                idempotency_key: `pay-${orderGroupId}-${reference}`,
+              }),
+              4000
+            );
+            if (!paymentResult || paymentResult.error) {
+              console.warn('Initialize payment: payments upsert did not complete');
+            }
+          } catch {
+            console.warn('Initialize payment: payments upsert did not complete');
+          }
         }
+      } catch {
+        console.warn('Initialize payment: order_groups upsert did not complete');
       }
-    } catch (dbErr) {
-      console.warn('Initialize payment: DB upsert non-fatal fallback:', dbErr);
     }
 
     return NextResponse.json({
@@ -150,9 +193,11 @@ export async function POST(request: NextRequest) {
       reference,
       authorizationUrl,
       amountKobo: totalKobo,
-      publicKey: process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY,
     });
   } catch (error: unknown) {
+    if (gatewayTimeout?.aborted) {
+      return NextResponse.json({ error: 'payment_gateway_timeout' }, { status: 504 });
+    }
     const message = error instanceof Error ? error.message : 'Unexpected payment error';
     console.error('Initialize payment error:', error);
     return NextResponse.json({ error: message }, { status: 500 });

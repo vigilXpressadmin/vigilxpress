@@ -25,8 +25,9 @@ export interface UserProfileData {
   id?: string;
   name: string;
   email: string;
-  role: UserRole;
+  role: UserRole | null;
   roles: UserRole[];
+  rolesResolved?: boolean;
   requestedRole: UserRole;
   approvalStatus: 'active' | 'pending' | 'approved' | 'rejected';
   avatarUrl?: string;
@@ -66,6 +67,7 @@ export function UserProfileMenu({
   const [isSigningOut, setIsSigningOut] = React.useState(false);
 
   const role = user.role || 'customer';
+  const hasResolvedRole = user.rolesResolved !== false && user.roles.length > 0;
   const menuConfig = getRoleMenuConfig(role);
 
   // Live wallet and menu badge data from the shared role dashboard hook
@@ -74,7 +76,7 @@ export function UserProfileMenu({
     loading: dashboardLoading,
     error: dashboardError,
     refetch,
-  } = useRoleDashboardData(user);
+  } = useRoleDashboardData(user, { enabled: hasResolvedRole });
 
   // Compute initials fallback: first letter of first + last name, uppercase
   const initials = React.useMemo(() => {
@@ -104,6 +106,71 @@ export function UserProfileMenu({
       setIsSigningOut(false);
     }
   };
+
+  if (!hasResolvedRole) {
+    return (
+      <DropdownMenuPrimitive.Root>
+        <DropdownMenuPrimitive.Trigger asChild>
+          <button
+            type="button"
+            aria-label="Open user menu"
+            className={cn(
+              'group relative flex items-center justify-center min-w-[44px] min-h-[44px] p-1 rounded-full',
+              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2',
+              'ring-1 ring-black/15 dark:ring-white/20 hover:ring-2 hover:ring-brand-500',
+              className
+            )}
+          >
+            <AvatarPrimitive.Root className="relative flex h-9 w-9 md:h-10 md:w-10 shrink-0 overflow-hidden rounded-full border border-white/60 dark:border-white/20 shadow-sm bg-brand-500/20">
+              {user.avatarUrl && (
+                <AvatarPrimitive.Image src={user.avatarUrl} alt={user.name || user.email} />
+              )}
+              <AvatarPrimitive.Fallback
+                delayMs={100}
+                className="flex h-full w-full items-center justify-center rounded-full bg-gradient-to-br from-brand-500 to-amber-500 text-ink text-xs font-black"
+              >
+                {initials}
+              </AvatarPrimitive.Fallback>
+            </AvatarPrimitive.Root>
+          </button>
+        </DropdownMenuPrimitive.Trigger>
+        <DropdownMenuPrimitive.Portal>
+          <DropdownMenuPrimitive.Content
+            align="end"
+            sideOffset={8}
+            className="w-64 rounded-xl p-2 z-50 bg-white/95 dark:bg-slate-950/90 backdrop-blur-xl border border-line shadow-xl"
+          >
+            <div className="px-2.5 py-2">
+              <p className="truncate text-sm font-bold text-ink dark:text-white">
+                {user.name || user.email}
+              </p>
+              {user.email && <p className="truncate text-xs text-neutral-500">{user.email}</p>}
+            </div>
+            <DropdownMenuPrimitive.Separator className="h-px bg-black/10 dark:bg-white/10 my-1.5" />
+            <DropdownMenuPrimitive.Item asChild>
+              <Link
+                href="/dashboard"
+                className="flex min-h-11 items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm font-medium no-underline text-ink hover:bg-black/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+              >
+                Account
+              </Link>
+            </DropdownMenuPrimitive.Item>
+            <DropdownMenuPrimitive.Separator className="h-px bg-black/10 dark:bg-white/10 my-1.5" />
+            <DropdownMenuPrimitive.Item
+              disabled={isSigningOut}
+              onSelect={(event) => {
+                event.preventDefault();
+                if (!isSigningOut) handleSignOut();
+              }}
+              className="flex min-h-11 items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm font-medium cursor-pointer text-red-600 hover:bg-red-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 disabled:opacity-50"
+            >
+              {isSigningOut ? 'Signing out…' : 'Sign Out'}
+            </DropdownMenuPrimitive.Item>
+          </DropdownMenuPrimitive.Content>
+        </DropdownMenuPrimitive.Portal>
+      </DropdownMenuPrimitive.Root>
+    );
+  }
 
   const handleDashboardNavigation = (e: React.MouseEvent<HTMLAnchorElement>, targetHref: string) => {
     const requiredRole = targetHref.startsWith('/admin')
