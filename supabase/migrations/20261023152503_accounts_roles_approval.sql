@@ -1,6 +1,12 @@
 -- Account profiles, requested partner roles, and admin approval controls.
 
 ALTER TABLE public.profiles
+	ADD COLUMN IF NOT EXISTS email text;
+
+ALTER TABLE public.stores
+	ADD COLUMN IF NOT EXISTS owner_id uuid REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+ALTER TABLE public.profiles
 	ADD COLUMN IF NOT EXISTS avatar_url text,
 	ADD COLUMN IF NOT EXISTS requested_role text NOT NULL DEFAULT 'customer',
 	ADD COLUMN IF NOT EXISTS approval_status text NOT NULL DEFAULT 'active';
@@ -267,7 +273,7 @@ CREATE POLICY accounts_user_roles_admin_select
 
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER
 	ON TABLE public.user_roles FROM PUBLIC, anon, authenticated;
-REVOKE ALL PRIVILEGES (id, user_id, role, created_at)
+REVOKE ALL
 	ON TABLE public.user_roles FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON TABLE public.user_roles TO authenticated;
 

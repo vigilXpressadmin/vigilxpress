@@ -50,7 +50,7 @@ GRANT UPDATE (full_name, phone, avatar_url)
 	ON TABLE public.profiles TO authenticated;
 
 REVOKE ALL ON TABLE public.user_roles FROM PUBLIC, anon, authenticated;
-REVOKE ALL PRIVILEGES (id, user_id, role, created_at)
+REVOKE ALL PRIVILEGES 
 	ON TABLE public.user_roles FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON TABLE public.user_roles TO authenticated;
 

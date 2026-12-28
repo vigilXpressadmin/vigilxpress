@@ -1,0 +1,357 @@
+-- Run only against a disposable DEV project after all migrations are applied.
+-- The transaction rolls all fixtures back when the script completes.
+
+begin;
+
+insert into auth.users (
+  id, aud, role, email, encrypted_password, email_confirmed_at,
+  created_at, updated_at, raw_app_meta_data, raw_user_meta_data
+)
+values
+  ('a1000000-0000-4000-8000-000000000001', 'authenticated', 'authenticated', 'rls-customer-a@example.invalid', '', now(), now(), now(), '{"provider":"email","providers":["email"]}', '{}'),
+  ('a1000000-0000-4000-8000-000000000002', 'authenticated', 'authenticated', 'rls-customer-b@example.invalid', '', now(), now(), now(), '{"provider":"email","providers":["email"]}', '{}'),
+  ('a1000000-0000-4000-8000-000000000003', 'authenticated', 'authenticated', 'rls-merchant@example.invalid', '', now(), now(), now(), '{"provider":"email","providers":["email"]}', '{}'),
+  ('a1000000-0000-4000-8000-000000000004', 'authenticated', 'authenticated', 'rls-rider@example.invalid', '', now(), now(), now(), '{"provider":"email","providers":["email"]}', '{}'),
+  ('a1000000-0000-4000-8000-000000000005', 'authenticated', 'authenticated', 'rls-admin@example.invalid', '', now(), now(), now(), '{"provider":"email","providers":["email"]}', '{}'),
+  ('a1000000-0000-4000-8000-000000000006', 'authenticated', 'authenticated', 'rls-merchant-b@example.invalid', '', now(), now(), now(), '{"provider":"email","providers":["email"]}', '{}')
+on conflict (id) do nothing;
+
+insert into public.profiles (id, full_name, email)
+values
+  ('a1000000-0000-4000-8000-000000000001', 'RLS Customer A', 'rls-customer-a@example.invalid'),
+  ('a1000000-0000-4000-8000-000000000002', 'RLS Customer B', 'rls-customer-b@example.invalid'),
+  ('a1000000-0000-4000-8000-000000000003', 'RLS Merchant', 'rls-merchant@example.invalid'),
+  ('a1000000-0000-4000-8000-000000000004', 'RLS Rider', 'rls-rider@example.invalid'),
+  ('a1000000-0000-4000-8000-000000000005', 'RLS Admin', 'rls-admin@example.invalid'),
+  ('a1000000-0000-4000-8000-000000000006', 'RLS Merchant B', 'rls-merchant-b@example.invalid')
+on conflict (id) do update set full_name = excluded.full_name, email = excluded.email;
+
+insert into public.user_roles (user_id, role)
+values
+  ('a1000000-0000-4000-8000-000000000001', 'customer'),
+  ('a1000000-0000-4000-8000-000000000002', 'customer'),
+  ('a1000000-0000-4000-8000-000000000003', 'merchant'),
+  ('a1000000-0000-4000-8000-000000000004', 'rider'),
+  ('a1000000-0000-4000-8000-000000000005', 'admin'),
+  ('a1000000-0000-4000-8000-000000000006', 'merchant')
+on conflict do nothing;
+
+insert into public.merchants (id, owner_id, business_name, approval_status)
+values ('b1000000-0000-4000-8000-000000000001', 'a1000000-0000-4000-8000-000000000003', 'RLS Test Merchant', 'approved')
+on conflict (id) do nothing;
+
+insert into public.merchants (id, owner_id, business_name, approval_status)
+values ('b1000000-0000-4000-8000-000000000002', 'a1000000-0000-4000-8000-000000000006', 'RLS Test Merchant B', 'approved')
+on conflict (id) do nothing;
+
+insert into public.stores (
+  id, merchant_id, owner_id, slug, name, category, description, is_open, is_approved
+)
+values (
+  'c1000000-0000-4000-8000-000000000001',
+  'b1000000-0000-4000-8000-000000000001',
+  'a1000000-0000-4000-8000-000000000003',
+  'rls-test-store', 'RLS Test Store', 'Food', 'Test fixture', true, true
+)
+on conflict (id) do nothing;
+
+insert into public.stores (
+  id, merchant_id, owner_id, slug, name, category, description, is_open, is_approved
+)
+values (
+  'c1000000-0000-4000-8000-000000000002',
+  'b1000000-0000-4000-8000-000000000002',
+  'a1000000-0000-4000-8000-000000000006',
+  'rls-test-store-b', 'RLS Test Store B', 'Food', 'Fixture only', true, true
+)
+on conflict (id) do nothing;
+
+insert into public.products (
+  id, store_id, merchant_id, name, description, price_kobo, is_available, is_approved
+)
+values (
+  'd1000000-0000-4000-8000-000000000001',
+  'c1000000-0000-4000-8000-000000000001',
+  'b1000000-0000-4000-8000-000000000001',
+  'RLS Test Product', 'Fixture only', 100000, true, true
+)
+on conflict (id) do nothing;
+
+insert into public.products (
+  id, store_id, merchant_id, name, description, price_kobo, is_available, is_approved
+)
+values (
+  'd1000000-0000-4000-8000-000000000002',
+  'c1000000-0000-4000-8000-000000000002',
+  'b1000000-0000-4000-8000-000000000002',
+  'RLS Test Product B', 'Fixture only', 100000, true, true
+)
+on conflict (id) do nothing;
+
+insert into public.order_groups (
+  id, customer_id, status, idempotency_key, delivery_address, payable_kobo,
+  currency, delivery_fee_kobo, service_fee_kobo
+)
+values
+  ('e1000000-0000-4000-8000-000000000001', 'a1000000-0000-4000-8000-000000000001', 'paid', 'rls-group-a', '{"city":"Ikenne","area":"Test","line1":"1 Test Road"}', 180000, 'NGN', 80000, 0),
+  ('e1000000-0000-4000-8000-000000000002', 'a1000000-0000-4000-8000-000000000002', 'payment_pending', 'rls-group-b', '{"city":"Ikenne","area":"Test","line1":"2 Test Road"}', 180000, 'NGN', 80000, 0),
+  ('e1000000-0000-4000-8000-000000000003', 'a1000000-0000-4000-8000-000000000002', 'payment_pending', 'rls-group-c', '{"city":"Ikenne","area":"Test","line1":"3 Test Road"}', 180000, 'NGN', 80000, 0)
+on conflict (id) do nothing;
+
+insert into public.orders (
+  id, order_group_id, merchant_id, store_id, status, subtotal_kobo, is_demo
+)
+values
+  ('f1000000-0000-4000-8000-000000000001', 'e1000000-0000-4000-8000-000000000001', 'b1000000-0000-4000-8000-000000000001', 'c1000000-0000-4000-8000-000000000001', 'paid', 100000, false),
+  ('f1000000-0000-4000-8000-000000000002', 'e1000000-0000-4000-8000-000000000002', 'b1000000-0000-4000-8000-000000000001', 'c1000000-0000-4000-8000-000000000001', 'payment_pending', 100000, false),
+  ('f1000000-0000-4000-8000-000000000003', 'e1000000-0000-4000-8000-000000000003', 'b1000000-0000-4000-8000-000000000002', 'c1000000-0000-4000-8000-000000000002', 'payment_pending', 100000, false)
+on conflict (id) do nothing;
+
+insert into public.order_items (id, order_id, product_id, name_snapshot, unit_price_kobo, quantity, total_kobo)
+values
+  ('f2000000-0000-4000-8000-000000000001', 'f1000000-0000-4000-8000-000000000001', 'd1000000-0000-4000-8000-000000000001', 'RLS Test Product', 100000, 1, 100000),
+  ('f2000000-0000-4000-8000-000000000002', 'f1000000-0000-4000-8000-000000000002', 'd1000000-0000-4000-8000-000000000001', 'RLS Test Product', 100000, 1, 100000)
+on conflict (id) do nothing;
+
+insert into public.payments (
+  id, order_group_id, provider, method, reference, amount_kobo, currency, status, idempotency_key
+)
+values
+  ('f3000000-0000-4000-8000-000000000001', 'e1000000-0000-4000-8000-000000000001', 'paystack', 'paystack', 'rls-paid-a', 180000, 'NGN', 'paid', 'rls-payment-a'),
+  ('f3000000-0000-4000-8000-000000000002', 'e1000000-0000-4000-8000-000000000002', 'paystack', 'paystack', 'rls-pending-b', 180000, 'NGN', 'initialized', 'rls-payment-b')
+on conflict (id) do nothing;
+
+insert into public.riders (id, user_id, approval_status, is_online)
+values ('f4000000-0000-4000-8000-000000000001', 'a1000000-0000-4000-8000-000000000004', 'approved', true)
+on conflict (id) do nothing;
+
+insert into public.delivery_jobs (
+  id, order_group_id, status, customer_delivery_pin_hash, delivery_fee_kobo
+)
+values (
+  'f5000000-0000-4000-8000-000000000001',
+  'e1000000-0000-4000-8000-000000000001',
+  'assigned',
+  extensions.crypt('1234', extensions.gen_salt('bf')),
+  80000
+)
+on conflict (id) do nothing;
+
+insert into public.delivery_assignments (id, delivery_job_id, rider_id, status, responded_at)
+values (
+  'f6000000-0000-4000-8000-000000000001',
+  'f5000000-0000-4000-8000-000000000001',
+  'f4000000-0000-4000-8000-000000000001',
+  'accepted',
+  now()
+)
+on conflict (id) do nothing;
+
+insert into public.ledger_accounts (id, owner_type, owner_id)
+values ('f7000000-0000-4000-8000-000000000001', 'merchant', 'b1000000-0000-4000-8000-000000000001')
+on conflict (id) do nothing;
+
+-- Customer: own reads succeed; another customer's rows and all critical direct writes fail.
+set local role authenticated;
+select set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000001', true);
+select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+
+do $$
+begin
+  if (select count(*) from public.orders where id = 'f1000000-0000-4000-8000-000000000001') <> 1 then
+    raise exception 'Customer cannot read their own order';
+  end if;
+  if (select count(*) from public.orders where id = 'f1000000-0000-4000-8000-000000000002') <> 0 then
+    raise exception 'Customer can read another customer''s order';
+  end if;
+  if (select count(*) from public.payments where id = 'f3000000-0000-4000-8000-000000000001') <> 1 then
+    raise exception 'Customer cannot read their own payment';
+  end if;
+  if (select count(*) from public.delivery_jobs where id = 'f5000000-0000-4000-8000-000000000001') <> 1 then
+    raise exception 'Customer cannot read their own delivery job';
+  end if;
+  if has_column_privilege(current_user, 'public.delivery_jobs', 'customer_delivery_pin_hash', 'SELECT') then
+    raise exception 'Customer can read the stored delivery PIN hash';
+  end if;
+  if has_function_privilege(current_user, 'public.customer_get_delivery_pin(uuid,uuid)', 'EXECUTE') then
+    raise exception 'Customer can call the privileged PIN issuing function directly';
+  end if;
+
+  begin
+    update public.orders set status = 'paid' where id = 'f1000000-0000-4000-8000-000000000001';
+    raise exception 'Customer directly changed an order status';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.order_items (order_id, product_id, name_snapshot, unit_price_kobo, quantity, total_kobo)
+    values ('f1000000-0000-4000-8000-000000000001', 'd1000000-0000-4000-8000-000000000001', 'Injected', 1, 1, 1);
+    raise exception 'Customer directly inserted order items';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    update public.payments set status = 'paid' where id = 'f3000000-0000-4000-8000-000000000002';
+    raise exception 'Customer directly changed payment status';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.order_events (order_id, order_group_id, to_status)
+    values ('f1000000-0000-4000-8000-000000000001', 'e1000000-0000-4000-8000-000000000001', 'paid');
+    raise exception 'Customer directly inserted an order event';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.ledger_entries (account_id, entry_type, direction, amount_kobo, idempotency_key)
+    values ('f7000000-0000-4000-8000-000000000001', 'adjustment', 'credit', 1, 'rls-forbidden');
+    raise exception 'Customer directly inserted a ledger entry';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    update public.delivery_assignments set status = 'accepted'
+    where id = 'f6000000-0000-4000-8000-000000000001';
+    raise exception 'Customer directly changed a delivery assignment';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.delivery_proofs (delivery_job_id, note)
+    values ('f5000000-0000-4000-8000-000000000001', 'forged');
+    raise exception 'Customer directly inserted delivery proof';
+  exception when insufficient_privilege then null;
+  end;
+end;
+$$;
+
+-- Merchant: own store orders are visible; another merchant's are not.
+select set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000003', true);
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000003","role":"authenticated"}', true);
+do $$
+begin
+  if (select count(*) from public.orders where merchant_id = 'b1000000-0000-4000-8000-000000000001') <> 2 then
+    raise exception 'Merchant cannot read its own orders or read another merchant''s rows';
+  end if;
+  if (public.transition_order('f1000000-0000-4000-8000-000000000001', 'merchant_accepted')).status <> 'accepted' then
+    raise exception 'Merchant cannot transition its own paid order';
+  end if;
+  perform public.transition_order('f1000000-0000-4000-8000-000000000001', 'preparing');
+  perform public.transition_order('f1000000-0000-4000-8000-000000000001', 'ready_for_pickup');
+  if (select count(*) from public.orders where id = 'f1000000-0000-4000-8000-000000000003') <> 0 then
+    raise exception 'Merchant can read another merchant''s order';
+  end if;
+  begin
+    perform public.transition_order('f1000000-0000-4000-8000-000000000002', 'merchant_accepted');
+    raise exception 'Merchant transitioned an order from an invalid state';
+  exception when insufficient_privilege then
+    null;
+  end;
+end;
+$$;
+
+-- Dispatch: an administrator moves the ready order to rider_assigned.
+select set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000005', true);
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
+select public.transition_order('f1000000-0000-4000-8000-000000000001', 'rider_assigned');
+-- Rider: assigned delivery is visible; five wrong PIN attempts trigger a 15-minute lock.
+select set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000004', true);
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000004","role":"authenticated"}', true);
+do $$
+declare
+  v_result jsonb;
+  v_try integer;
+begin
+  perform public.transition_order('f1000000-0000-4000-8000-000000000001', 'picked_up');
+  perform public.transition_order('f1000000-0000-4000-8000-000000000001', 'arriving');
+  if (select count(*) from public.delivery_jobs where id = 'f5000000-0000-4000-8000-000000000001') <> 1 then
+    raise exception 'Rider cannot read their assigned delivery';
+  end if;
+  for v_try in 1..5 loop
+    v_result := public.verify_delivery_pin('f1000000-0000-4000-8000-000000000001', '9999');
+  end loop;
+  if v_result ->> 'status' <> 'locked' then
+    raise exception 'PIN did not lock after five failed attempts';
+  end if;
+  v_result := public.verify_delivery_pin('f1000000-0000-4000-8000-000000000001', '1234');
+  if v_result ->> 'status' <> 'locked' then
+    raise exception 'Locked PIN accepted another attempt';
+  end if;
+end;
+$$;
+
+-- Payment service: mismatched amounts fail; duplicate success is a no-op.
+reset role;
+set local role service_role;
+select set_config('request.jwt.claim.role', 'service_role', true);
+select set_config('request.jwt.claims', '{"role":"service_role"}', true);
+do $$
+declare
+  v_result jsonb;
+  v_checkout record;
+begin
+  begin
+    perform public.mark_payment_success('rls-pending-b', 179999, 'NGN', 'rls-bad-amount', '{"status":"success"}');
+    raise exception 'Mismatched payment amount was accepted';
+  exception when sqlstate '22023' then null;
+  end;
+  v_result := public.mark_payment_success('rls-pending-b', 180000, 'NGN', 'rls-payment-event-b', '{"status":"success"}');
+  if v_result ->> 'status' <> 'paid' then
+    raise exception 'Valid payment was not marked paid';
+  end if;
+  v_result := public.mark_payment_success('rls-pending-b', 180000, 'NGN', 'rls-payment-event-b', '{"status":"success"}');
+  if v_result ->> 'status' <> 'already_processed' then
+    raise exception 'Duplicate payment event was not idempotent';
+  end if;
+  if (select count(*) from public.order_events where order_group_id = 'e1000000-0000-4000-8000-000000000002' and to_status = 'paid') <> 1 then
+    raise exception 'Duplicate payment created duplicate order events';
+  end if;
+
+  select * into v_checkout
+  from public.create_checkout_order(
+    'a1000000-0000-4000-8000-000000000001',
+    '{"city":"Ikenne","area":"Test","line1":"4 Test Road"}',
+    '[{"productId":"d1000000-0000-4000-8000-000000000001","quantity":1,"priceKobo":1}]',
+    'within_3km'
+  );
+  if v_checkout.amount_kobo <> 190000
+     or v_checkout.delivery_fee_kobo <> 80000
+     or v_checkout.service_fee_kobo <> 10000 then
+    raise exception 'Checkout did not calculate totals from the database settings';
+  end if;
+
+  if not public.consume_api_rate_limit('rls-test-rate-limit', 1, 60) then
+    raise exception 'First rate-limited request was unexpectedly denied';
+  end if;
+  if public.consume_api_rate_limit('rls-test-rate-limit', 1, 60) then
+    raise exception 'Rate limiter allowed more than the configured request limit';
+  end if;
+end;
+$$;
+
+-- Admin transfer: visible method and audit record are written together.
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000005', true);
+select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
+do $$
+declare
+  v_payment_id uuid;
+begin
+  v_payment_id := public.admin_mark_paid_by_transfer(
+    'f1000000-0000-4000-8000-000000000003', 'RLS-TRANSFER-001', 'DEV RLS test transfer'
+  );
+  if (select method from public.payments where id = v_payment_id) <> 'manual_transfer' then
+    raise exception 'Transfer payment method flag was not stored';
+  end if;
+  if not exists (
+    select 1 from public.audit_logs
+    where action = 'admin_mark_paid_by_transfer'
+      and entity_id = 'e1000000-0000-4000-8000-000000000003'
+  ) then
+    raise exception 'Manual transfer audit log row was not written';
+  end if;
+end;
+$$;
+
+reset role;
+rollback;
+
+select 'RLS and payment workflow checks passed; fixture transaction rolled back.' as result;
