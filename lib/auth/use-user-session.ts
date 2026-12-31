@@ -17,7 +17,7 @@ const listeners = new Set<(user: UserProfileData | null) => void>();
 type QueryRead<T> = { ok: true; data: T } | { ok: false };
 
 async function readSessionQuery<T>(
-  requestName: 'user_roles' | 'profiles',
+  requestName: 'usable roles' | 'profiles',
   request: PromiseLike<{ data: T; error: unknown }>
 ): Promise<QueryRead<T>> {
   let timeout: ReturnType<typeof setTimeout> | undefined;
@@ -76,8 +76,8 @@ async function buildUserProfile(supabase: NonNullable<ReturnType<typeof createCl
 
   const [roleResult, profileResult] = await Promise.all([
     readSessionQuery(
-      'user_roles',
-      supabase.from('user_roles').select('role').eq('user_id', authUser.id)
+      'usable roles',
+      supabase.rpc('current_user_usable_roles')
     ),
     readSessionQuery(
       'profiles',
@@ -251,6 +251,7 @@ export function useUserSession(): UseUserSessionReturn {
     try {
       const supabase = createClient();
       if (supabase) {
+        let remoteError: Error | null = null;
         try {
           let remoteTimeout: ReturnType<typeof setTimeout> | undefined;
           const remoteResult = await Promise.race([
@@ -262,9 +263,13 @@ export function useUserSession(): UseUserSessionReturn {
             if (remoteTimeout) clearTimeout(remoteTimeout);
           });
 
-          if (remoteResult.error) throw new Error('remote sign-out failed');
-        } catch {
-          console.warn('Supabase remote sign-out failed; falling back to local sign-out');
+          if (remoteResult.error) remoteError = remoteResult.error;
+        } catch (error) {
+          remoteError = error instanceof Error ? error : new Error('Remote sign-out failed.');
+        }
+
+        if (remoteError) {
+          console.warn('Supabase remote sign-out failed; trying local sign-out');
           try {
             let localTimeout: ReturnType<typeof setTimeout> | undefined;
             const localResult = await Promise.race([
@@ -275,27 +280,28 @@ export function useUserSession(): UseUserSessionReturn {
             ]).finally(() => {
               if (localTimeout) clearTimeout(localTimeout);
             });
-            if (localResult.error) console.warn('Supabase local sign-out failed');
-          } catch {
-            console.warn('Supabase local sign-out failed');
+            if (localResult.error) throw localResult.error;
+          } catch (caught) {
+            const error = caught instanceof Error ? caught : new Error(remoteError.message);
+            showToast(error.message || 'Error signing out', 'error');
+            return false;
           }
         }
       }
-    } catch {
-      console.warn('Supabase sign-out setup failed');
+    } catch (caught) {
+      const error = caught instanceof Error ? caught : new Error('');
+      showToast(error.message || 'Error signing out', 'error');
+      return false;
     } finally {
-      hasInitialLoaded = true;
-      notifyListeners(null);
-      invalidateRoleDashboardData();
       isSigningOut = false;
-      try {
-        showToast('Signed out successfully', 'info');
-      } catch {
-        console.warn('Unable to show sign-out confirmation');
-      }
-      router.push('/login');
-      router.refresh();
     }
+
+    hasInitialLoaded = true;
+    notifyListeners(null);
+    invalidateRoleDashboardData();
+    showToast('Signed out successfully', 'info');
+    router.push('/login');
+    router.refresh();
     return true;
   }, [router, showToast]);
 

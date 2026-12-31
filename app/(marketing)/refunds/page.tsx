@@ -30,7 +30,7 @@ export default function RefundsPage() {
       <p>Approved refunds are sent back through Paystack to your original payment method within <b>3–5 business days</b> (occasionally longer, depending on your bank). Refund status is visible on your order page: requested → processed → completed.</p>
 
       <h2>7. How to request a refund</h2>
-      <p>Message us on <a href={waLink("Hi VigilXpress, I need help with a refund. Order #:")} target="_blank" rel="noopener" className="text-brand-600 underline">WhatsApp</a> or email <a href={`mailto:${SITE.email}`} className="text-brand-600 underline">{SITE.email}</a> with your order number, a short description and a photo where relevant. We respond within one business day.</p>
+      <p>Message us on <a href={waLink(`Hi ${SITE.name}, I need help with a refund. Order #:`)} target="_blank" rel="noopener" className="text-brand-600 underline">WhatsApp</a> or email <a href={`mailto:${SITE.email}`} className="text-brand-600 underline">{SITE.email}</a> with your order number, a short description and a photo where relevant. We respond within one business day.</p>
     </LegalPage>
   );
 }

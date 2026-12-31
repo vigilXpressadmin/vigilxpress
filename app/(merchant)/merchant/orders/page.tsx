@@ -10,10 +10,10 @@ export default function MerchantOrdersPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">
-          Incoming Orders
+          Orders
         </h1>
         <p className="mt-1 text-sm text-neutral-600">
-          Accept/reject orders, mark prep status, trigger pickup dispatch and handle partial refunds.
+          Accept new paid orders, start cooking, and mark meals ready for rider pickup.
         </p>
       </div>
 

@@ -1,15 +1,20 @@
 import { redirect } from 'next/navigation';
 import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
-import { getPrimaryUserRole, normalizeUserRoles } from '@/lib/auth/roles';
+import { getRoleDestination, normalizeUserRoles } from '@/lib/auth/roles';
+import { getSupabaseBrowserCredentials } from '@/lib/supabase/env';
 
 export const dynamic = 'force-dynamic';
 
 export default async function DashboardDispatcherPage() {
   const cookieStore = await cookies();
+  const credentials = getSupabaseBrowserCredentials({ throwOnMissing: true });
+  if (!credentials) {
+    throw new Error('Supabase credentials are unavailable.');
+  }
   const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    credentials.url,
+    credentials.anonKey,
     {
       cookies: {
         getAll() {
@@ -30,22 +35,9 @@ export default async function DashboardDispatcherPage() {
     redirect('/login?next=/dashboard');
   }
 
-  const { data: roleRows } = await supabase
-    .from('user_roles')
-    .select('role')
-    .eq('user_id', user.id);
-
-  const role = getPrimaryUserRole(normalizeUserRoles(roleRows || []));
-
-  switch (role) {
-    case 'admin':
-      redirect('/admin');
-    case 'merchant':
-      redirect('/merchant');
-    case 'rider':
-      redirect('/rider');
-    case 'customer':
-    default:
-      redirect('/account');
-  }
+  const { data: roleNames, error } = await supabase.rpc('current_user_usable_roles');
+  if (error) throw new Error('Unable to verify account permissions.');
+  const roles = normalizeUserRoles(roleNames || []);
+  if (roles.length === 0) redirect('/continue');
+  redirect(roles.length > 1 ? '/continue' : getRoleDestination(roles[0]));
 }

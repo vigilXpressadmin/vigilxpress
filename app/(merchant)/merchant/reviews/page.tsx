@@ -44,7 +44,7 @@ export default function MerchantReviewsPage() {
         <div>
           <h2 className="text-base font-bold text-ink">No customer reviews yet</h2>
           <p className="mt-1 text-xs text-neutral-500 max-w-sm mx-auto">
-            When customers place orders and receive delivery in Abeokuta, their ratings and culinary feedback will appear here in real time.
+            Customer ratings and feedback will appear here after completed orders.
           </p>
         </div>
       </div>

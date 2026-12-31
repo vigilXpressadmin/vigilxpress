@@ -1,7 +1,10 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
+import { useUserSession } from '@/lib/auth/use-user-session';
 import {
   useApplyModal,
   type PartnerApplicationType,
@@ -36,6 +39,8 @@ export default function ApplyModal({
   type: PartnerApplicationType;
 }) {
   const { closeApplyModal } = useApplyModal();
+  const router = useRouter();
+  const { user, loading: sessionLoading } = useUserSession();
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -46,6 +51,12 @@ export default function ApplyModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [referenceCode, setReferenceCode] = useState('');
+
+  useEffect(() => {
+    if (!user) return;
+    setFullName((current) => current || user.name);
+    setEmail(user.email);
+  }, [user]);
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
@@ -75,12 +86,17 @@ export default function ApplyModal({
 
     try {
       const supabase = createClient();
+      if (!user?.id) {
+        setErrorMessage('Sign in to submit an application from your customer account.');
+        return;
+      }
       const { error } = await supabase.from('partner_applications').insert({
         ref_code: refCode,
         type,
+        user_id: user.id,
         full_name: fullName.trim(),
         phone: phone.trim(),
-        email: email.trim(),
+        email: user.email || email.trim(),
         community: community.trim() || null,
         details,
         plate_number: type === 'rider' ? plateNumber.trim().toUpperCase() || null : null,
@@ -121,13 +137,61 @@ export default function ApplyModal({
         <button
           type="button"
           aria-label="Close application form"
-          className="absolute right-4 top-4 rounded-lg p-2 text-neutral-500 hover:bg-neutral-100 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+          className="absolute right-4 top-4 grid min-h-11 min-w-11 place-items-center rounded-lg text-neutral-500 hover:bg-neutral-100 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
           onClick={closeApplyModal}
         >
           <span aria-hidden="true">×</span>
         </button>
 
-        {referenceCode ? (
+        {sessionLoading ? (
+          <div className="space-y-4 py-10" role="status" aria-label="Loading your account">
+            <div className="h-5 w-32 animate-pulse rounded bg-neutral-200" />
+            <div className="h-8 w-3/4 animate-pulse rounded bg-neutral-200" />
+            <div className="h-20 animate-pulse rounded-xl bg-neutral-100" />
+          </div>
+        ) : !user ? (
+          <div className="py-8">
+            <p className="text-xs font-semibold uppercase tracking-widest text-brand-600">Use your account</p>
+            <h2 id="apply-modal-title" className="mt-2 pr-10 text-2xl font-bold">Sign in before you apply</h2>
+            <p className="mt-2 text-sm leading-relaxed text-neutral-600">
+              Partner applications are attached to your customer account. You can use the same email to order and apply.
+            </p>
+            <div className="mt-6 grid gap-3">
+              <Link
+                href={`/login?next=${encodeURIComponent(type === 'rider' ? '/rider' : '/merchant')}`}
+                onClick={closeApplyModal}
+                className="inline-flex min-h-12 items-center justify-center rounded-xl bg-brand-500 px-5 py-3 font-bold text-ink hover:bg-brand-400"
+              >
+                Sign in to apply
+              </Link>
+              <Link
+                href={`/register?next=${encodeURIComponent(type === 'rider' ? '/rider' : '/merchant')}`}
+                onClick={closeApplyModal}
+                className="inline-flex min-h-12 items-center justify-center rounded-xl border border-neutral-300 px-5 py-3 font-semibold text-ink hover:bg-neutral-50"
+              >
+                Create a customer account
+              </Link>
+            </div>
+          </div>
+        ) : type === 'merchant' ? (
+          <div className="py-8">
+            <p className="text-xs font-semibold uppercase tracking-widest text-brand-600">Use your account</p>
+            <h2 id="apply-modal-title" className="mt-2 pr-10 text-2xl font-bold">Set up your store</h2>
+            <p className="mt-2 text-sm leading-relaxed text-neutral-600">
+              Store applications use the secure onboarding form and stay linked to {user.email}. Your customer account remains unchanged.
+            </p>
+            <button
+              type="button"
+              className="mt-6 min-h-12 w-full rounded-xl bg-brand-500 px-5 py-3 font-bold text-ink hover:bg-brand-400"
+              onClick={() => {
+                closeApplyModal();
+                router.push('/merchant');
+              }}
+            >
+              Continue to store setup
+            </button>
+          </div>
+        ) : referenceCode ? (
           <div className="py-8 text-center">
             <p className="text-xs font-semibold uppercase tracking-widest text-brand-600">
               Application received
@@ -167,7 +231,7 @@ export default function ApplyModal({
                 Full name
                 <input
                   autoComplete="name"
-                  className="rounded-xl border border-neutral-300 px-3 py-2.5 font-normal focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+                  className="min-h-11 rounded-xl border border-neutral-300 px-3 py-2.5 font-normal focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
                   maxLength={160}
                   onChange={(event) => setFullName(event.target.value)}
                   required
@@ -179,7 +243,7 @@ export default function ApplyModal({
                   Phone
                   <input
                     autoComplete="tel"
-                    className="rounded-xl border border-neutral-300 px-3 py-2.5 font-normal focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+                    className="min-h-11 rounded-xl border border-neutral-300 px-3 py-2.5 font-normal focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
                     maxLength={24}
                     onChange={(event) => setPhone(event.target.value)}
                     required
@@ -190,10 +254,10 @@ export default function ApplyModal({
                   Email
                   <input
                     autoComplete="email"
-                    className="rounded-xl border border-neutral-300 px-3 py-2.5 font-normal focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+                    className="min-h-11 rounded-xl border border-neutral-300 px-3 py-2.5 font-normal focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
                     maxLength={254}
-                    onChange={(event) => setEmail(event.target.value)}
                     required
+                    readOnly
                     type="email"
                     value={email}
                   />
@@ -203,7 +267,7 @@ export default function ApplyModal({
                 Community
                 <input
                   autoComplete="address-level2"
-                  className="rounded-xl border border-neutral-300 px-3 py-2.5 font-normal focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+                  className="min-h-11 rounded-xl border border-neutral-300 px-3 py-2.5 font-normal focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
                   maxLength={120}
                   onChange={(event) => setCommunity(event.target.value)}
                   value={community}
@@ -215,7 +279,7 @@ export default function ApplyModal({
                   Motorcycle plate number
                   <input
                     autoCapitalize="characters"
-                    className="rounded-xl border border-neutral-300 px-3 py-2.5 font-normal uppercase focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+                    className="min-h-11 rounded-xl border border-neutral-300 px-3 py-2.5 font-normal uppercase focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
                     maxLength={10}
                     onChange={(event) => setPlateNumber(event.target.value)}
                     pattern="[A-Za-z0-9]{5,10}"
@@ -226,7 +290,7 @@ export default function ApplyModal({
                 <label className="grid gap-1.5 text-sm font-medium">
                   Business or organization name
                   <input
-                    className="rounded-xl border border-neutral-300 px-3 py-2.5 font-normal focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+                    className="min-h-11 rounded-xl border border-neutral-300 px-3 py-2.5 font-normal focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
                     maxLength={160}
                     onChange={(event) => setBusinessName(event.target.value)}
                     value={businessName}
@@ -237,7 +301,7 @@ export default function ApplyModal({
               <label className="flex items-start gap-2 text-sm leading-relaxed text-neutral-600">
                 <input
                   checked={consent}
-                  className="mt-1 accent-brand-500"
+                  className="mt-1 h-5 w-5 shrink-0 accent-brand-500"
                   onChange={(event) => setConsent(event.target.checked)}
                   required
                   type="checkbox"
@@ -252,7 +316,7 @@ export default function ApplyModal({
               )}
 
               <button
-                className="rounded-xl bg-brand-500 px-5 py-3 font-bold text-ink transition hover:bg-brand-400 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
+                className="min-h-12 rounded-xl bg-brand-500 px-5 py-3 font-bold text-ink transition hover:bg-brand-400 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
                 disabled={isSubmitting}
                 type="submit"
               >

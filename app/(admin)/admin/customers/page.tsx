@@ -59,7 +59,7 @@ export default function AdminCustomersPage() {
 
       <DataTable
         title="Customer Directory"
-        subtitle="Directory of customer accounts in the Abeokuta delivery area"
+        subtitle="Directory of customer accounts in Ogun State service areas"
         columns={columns}
         data={[]}
         emptyMessage="No registered customers found yet."

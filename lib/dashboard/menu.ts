@@ -40,13 +40,13 @@ export const merchantMenu: DashboardMenuItem[] = [
   },
   {
     id: 'merchant-menu',
-    title: 'Products',
+    title: 'Menu',
     href: '/merchant/products',
     icon: UtensilsCrossed,
   },
   {
     id: 'merchant-wallet',
-    title: 'Wallet',
+    title: 'Earnings',
     href: '/merchant/wallet',
     icon: Wallet,
   },
@@ -58,7 +58,7 @@ export const merchantMenu: DashboardMenuItem[] = [
   },
   {
     id: 'merchant-settings',
-    title: 'Store settings',
+    title: 'Store',
     href: '/merchant/settings',
     icon: Store,
   },

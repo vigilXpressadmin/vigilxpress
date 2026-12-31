@@ -5,10 +5,30 @@ import type { CartItem } from '@/lib/types';
 
 const KEY = 'vigilxpress-cart-v1';
 
-// Base delivery fee per kitchen in Abeokuta (₦800)
-export const BASE_DELIVERY_FEE_KOBO = 80000;
-// Fixed platform tech service fee (₦350)
-export const PLATFORM_SERVICE_FEE_KOBO = 35000;
+interface PricingSettings {
+  deliveryFeeKobo: number;
+  serviceFeeKobo: number;
+}
+
+let pricingRequest: Promise<PricingSettings> | undefined;
+
+function loadPricingSettings() {
+  if (!pricingRequest) {
+    pricingRequest = fetch('/api/pricing-settings')
+      .then(async (response) => {
+        const result = await response.json() as PricingSettings | { error?: string };
+        if (!response.ok || !('deliveryFeeKobo' in result) || !('serviceFeeKobo' in result)) {
+          throw new Error('error' in result ? result.error : 'Pricing settings are unavailable.');
+        }
+        return result;
+      })
+      .catch((error: unknown) => {
+        pricingRequest = undefined;
+        throw error;
+      });
+  }
+  return pricingRequest;
+}
 
 // In-memory singleton state
 let globalCart: CartItem[] = [];
@@ -55,6 +75,9 @@ export interface UseCartReturn {
   subtotalKobo: number;
   estimatedDeliveryFeeKobo: number;
   serviceFeeKobo: number;
+  pricingLoading: boolean;
+  pricingError: string | null;
+  retryPricing: () => void;
   totalKobo: number;
   merchantGroups: MerchantGroup[];
   addItem: (item: CartItem) => void;
@@ -67,9 +90,37 @@ export function useCart(): UseCartReturn {
   initCartOnce();
 
   const [, setTick] = useState(0);
+  const [pricing, setPricing] = useState<PricingSettings | null>(null);
+  const [pricingLoading, setPricingLoading] = useState(true);
+  const [pricingError, setPricingError] = useState<string | null>(null);
+
+  const retryPricing = useCallback(() => {
+    setPricing(null);
+    setPricingLoading(true);
+    setPricingError(null);
+    loadPricingSettings()
+      .then((result) => setPricing(result))
+      .catch(() => setPricingError('Current fees could not be loaded. Please try again.'))
+      .finally(() => setPricingLoading(false));
+  }, []);
 
   useEffect(() => {
     initCartOnce();
+    let active = true;
+    loadPricingSettings()
+      .then((result) => {
+        if (active) {
+          setPricing(result);
+          setPricingError(null);
+        }
+      })
+      .catch(() => {
+        if (active) setPricingError('Current fees could not be loaded. Please try again.');
+      })
+      .finally(() => {
+        if (active) setPricingLoading(false);
+      });
+
     const handleUpdate = () => setTick((t) => t + 1);
     listeners.add(handleUpdate);
 
@@ -87,6 +138,7 @@ export function useCart(): UseCartReturn {
     window.addEventListener('storage', handleStorage);
 
     return () => {
+      active = false;
       listeners.delete(handleUpdate);
       window.removeEventListener('storage', handleStorage);
     };
@@ -155,16 +207,14 @@ export function useCart(): UseCartReturn {
     return Object.values(groupMap);
   }, [items]);
 
-  // Delivery fee: ₦800 per unique kitchen/store (One Cart, Multiple Kitchens)
   const estimatedDeliveryFeeKobo = useMemo(() => {
-    if (merchantGroups.length === 0) return 0;
-    return merchantGroups.length * BASE_DELIVERY_FEE_KOBO;
-  }, [merchantGroups.length]);
+    if (items.length === 0 || !pricing) return 0;
+    return pricing.deliveryFeeKobo;
+  }, [items.length, pricing]);
 
-  // Service fee: ₦350 if any items in cart
   const serviceFeeKobo = useMemo(() => {
-    return items.length > 0 ? PLATFORM_SERVICE_FEE_KOBO : 0;
-  }, [items.length]);
+    return items.length > 0 && pricing ? pricing.serviceFeeKobo : 0;
+  }, [items.length, pricing]);
 
   const totalKobo = useMemo(() => {
     if (items.length === 0) return 0;
@@ -177,6 +227,9 @@ export function useCart(): UseCartReturn {
     subtotalKobo,
     estimatedDeliveryFeeKobo,
     serviceFeeKobo,
+    pricingLoading,
+    pricingError,
+    retryPricing,
     totalKobo,
     merchantGroups,
     addItem,

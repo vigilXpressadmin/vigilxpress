@@ -14,8 +14,8 @@ export async function generateMetadata({
   const merchant = await getMerchantBySlug(slug);
   if (!merchant) return { title: 'Store Not Found' };
   return {
-    title: `${merchant.name} — Order Delivery in Abeokuta`,
-    description: merchant.description || `Order from ${merchant.name} in Abeokuta with live tracker and delivery PIN.`,
+    title: `${merchant.name} — Order in Ogun State`,
+    description: merchant.description || `Order from ${merchant.name} in Ogun State with live tracker and delivery PIN.`,
   };
 }
 

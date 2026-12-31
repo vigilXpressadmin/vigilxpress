@@ -273,8 +273,7 @@ CREATE POLICY accounts_user_roles_admin_select
 
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER
 	ON TABLE public.user_roles FROM PUBLIC, anon, authenticated;
-REVOKE ALL
-	ON TABLE public.user_roles FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON TABLE public.user_roles FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON TABLE public.user_roles TO authenticated;
 
 ALTER TABLE public.stores

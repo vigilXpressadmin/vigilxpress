@@ -20,6 +20,7 @@ import {
 } from '@/lib/dashboard/use-role-dashboard-data';
 import { WalletBalanceCard } from './wallet-balance-card';
 import { MenuBadge } from './menu-badge';
+import { RoleSwitcher } from '@/components/auth/role-switcher';
 
 export interface UserProfileData {
   id?: string;
@@ -155,6 +156,7 @@ export function UserProfileMenu({
                 Account
               </Link>
             </DropdownMenuPrimitive.Item>
+            <RoleSwitcher userId={user.id} roles={user.roles} activeRole={user.role} />
             <DropdownMenuPrimitive.Separator className="h-px bg-black/10 dark:bg-white/10 my-1.5" />
             <DropdownMenuPrimitive.Item
               disabled={isSigningOut}
@@ -347,6 +349,10 @@ export function UserProfileMenu({
                 />
               </Link>
             </DropdownMenuPrimitive.Item>
+          </div>
+
+          <div className="px-1 py-2">
+            <RoleSwitcher userId={user.id} roles={user.roles} activeRole={user.role} />
           </div>
 
           {/* ── Separator ──────────────────────────────────────────────── */}

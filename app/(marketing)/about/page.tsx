@@ -1,5 +1,6 @@
 import Link from "next/link";
 import Reveal from "@/components/Reveal";
+import { SITE } from "@/lib/site";
 
 const VALUES = [
   ["Fast, but never at the cost of trust.", "Speed matters. So does knowing exactly where your food is and who has it."],
@@ -16,7 +17,7 @@ export default function AboutPage() {
       <div className="ph"><div className="container-x relative z-[1]">
         <p className="eb">About us</p>
         <h1>Eyes on every order.</h1>
-        <p>Vigil means watchful. That is how we run delivery.</p>
+        <p>Vigil means watchful. That is how {SITE.name} serves local communities.</p>
       </div></div>
 
       <div className="container-x py-14">
@@ -38,14 +39,14 @@ export default function AboutPage() {
           <Reveal><li className="flex gap-4"><span className="w-3 h-3 rounded-full bg-brand-500 mt-2 flex-none" />
             <div><b>Ogun State · Confirm availability</b><p className="text-mut">Ask us whether local kitchens, stores, and riders are currently operating in your area before placing an order.</p></div></li></Reveal>
           <Reveal><li className="flex gap-4"><span className="w-3 h-3 rounded-full bg-line mt-2 flex-none" />
-            <div><b>Next · Abeokuta &amp; Surrounding Corridors</b><p className="text-mut">Merchant onboarding and rider route planning are underway for future expansion.</p></div></li></Reveal>
+            <div><b>Coming later · {SITE.comingLaterAreas.join(' and ')}</b><p className="text-mut">We will announce coverage when local kitchens, stores and riders are ready.</p></div></li></Reveal>
           <Reveal><li className="flex gap-4"><span className="w-3 h-3 rounded-full bg-line mt-2 flex-none" />
             <div><b>Soon · More states</b><p className="text-mut">We expand only when the experience holds up — one area at a time.</p></div></li></Reveal>
         </ul>
       </div></section>
 
       <div className="container-x py-16 max-w-[760px]">
-        <Reveal><h2>Why &quot;VigilXpress&quot;?</h2>
+        <Reveal><h2>Why &quot;{SITE.name}&quot;?</h2>
         <p className="mt-3">Because delivery fails quietly. Food goes cold, riders wait unpaid, payments vanish — and nobody can say whose fault it was. We built the platform so that <strong>nothing happens quietly</strong>: every status timestamped, every naira itemised, every handover confirmed with a PIN. Watchful by name, watchful by design.</p></Reveal>
       </div>
 

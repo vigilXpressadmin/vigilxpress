@@ -24,7 +24,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 type QueryRead<T> = { ok: true; data: T } | { ok: false };
 
 async function readAuthQuery<T>(
-  requestName: 'user_roles' | 'profiles',
+  requestName: 'usable roles' | 'profiles',
   request: PromiseLike<{ data: T; error: unknown }>
 ): Promise<QueryRead<T>> {
   let timeout: ReturnType<typeof setTimeout> | undefined;
@@ -63,8 +63,8 @@ async function resolveUserProfile(
 
   const [roleResult, profileResult] = await Promise.all([
     readAuthQuery(
-      'user_roles',
-      supabase.from('user_roles').select('role').eq('user_id', authUser.id)
+      'usable roles',
+      supabase.rpc('current_user_usable_roles')
     ),
     readAuthQuery(
       'profiles',

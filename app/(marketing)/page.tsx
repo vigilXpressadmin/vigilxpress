@@ -7,25 +7,23 @@ import OrderStatusCard from "@/components/OrderStatusCard";
 import Faq from "@/components/Faq";
 import Journey from "@/components/Journey";
 import { ApplyButton } from "@/components/apply/apply-button";
+import { SITE } from "@/lib/site";
+import {
+  getPricingSettings,
+  PricingSettingsError,
+  type PricingSettings,
+} from "@/lib/pricing-settings";
+import { formatKobo } from "@/lib/shared/money";
 
-const AREAS_TO_CONFIRM = [
-  "Sagamu",
-  "Ilishan",
-  "Iperu",
-  "Ikenne",
-  "Aiyepe",
-  "Odogbolu",
-];
+const AREAS_TO_CONFIRM = SITE.deliveryAreas;
+const PLANNED_AREAS = SITE.comingLaterAreas;
 
-const PLANNED_AREAS = [
-  "Abeokuta Metro & Corridors",
-  "Additional Ogun State Hubs",
-];
+export const dynamic = 'force-dynamic';
 
 const HOME_FAQ = [
   {
-    q: "Where does VigilXpress deliver?",
-    a: "Delivery availability must be confirmed for your community before you order. Contact our team to check current coverage. Abeokuta is a planned expansion, not an active delivery location.",
+    q: `Where does ${SITE.name} deliver?`,
+    a: `We currently serve ${SITE.deliveryAreas.join(', ')}. ${SITE.comingLaterAreas.join(' and ')} is coming later.`,
   },
   {
     q: "Can I order from more than one restaurant at once?",
@@ -45,7 +43,15 @@ const HOME_FAQ = [
   },
 ];
 
-export default function HomePage() {
+export default async function HomePage() {
+  let pricing: PricingSettings | undefined;
+  try {
+    pricing = await getPricingSettings();
+  } catch (error) {
+    if (!(error instanceof PricingSettingsError)) throw error;
+    console.error('Unable to load homepage pricing settings:', error.code);
+  }
+
   return (
     <>
       {/* HERO */}
@@ -163,9 +169,9 @@ export default function HomePage() {
           <Reveal className="cartbox">
             <ul>
               <li><span>Subtotal</span><span>₦8,400</span></li>
-              <li><span>Delivery fee</span><span>₦800</span></li>
-              <li><span>Service fee</span><span>₦350</span></li>
-              <li className="t"><span>Total</span><span>₦9,550</span></li>
+              <li><span>Delivery fee</span><span>{pricing ? `${formatKobo(pricing.deliveryFeeMinNaira * 100)}–${formatKobo(pricing.deliveryFeeMaxNaira * 100)}` : 'Fees are shown at checkout'}</span></li>
+              <li><span>Service fee</span><span>{pricing ? formatKobo(pricing.serviceFeeKobo) : 'Fees are shown at checkout'}</span></li>
+              <li className="t"><span>Total</span><span>Shown at checkout</span></li>
             </ul>
             <p className="text-sm text-[#b5b5b5] mt-3">Fees always shown before you pay. No surprises after.</p>
           </Reveal>
@@ -237,7 +243,7 @@ export default function HomePage() {
                 ))}
               </div>
               <p className="text-xs text-mut mt-5 pt-4 border-t border-line">
-                Availability may vary by address, merchant, and rider coverage.
+                Availability may vary by address, store, and delivery coverage.
               </p>
             </Reveal>
 
@@ -250,7 +256,7 @@ export default function HomePage() {
               </div>
               <h3 className="text-xl font-bold mb-2">Upcoming Launch Zones</h3>
               <p className="text-mut text-sm mb-5">
-                Merchant onboarding, partner kitchen verification, and rider route mapping are scheduled for:
+                Merchant onboarding and delivery coverage are planned for:
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {PLANNED_AREAS.map((zone) => (
@@ -282,13 +288,13 @@ export default function HomePage() {
       <section className="py-24">
         <div className="container-x">
           <Reveal>
-            <h2>For local food businesses and riders.</h2>
+            <h2>For local food businesses and delivery partners.</h2>
             <p className="text-mut max-w-[56ch] mb-9">Grow with us. Launch partners get 0% commission for their first month.</p>
           </Reveal>
           <div className="cards">
             <Reveal className="c">
               <h3>Restaurants &amp; Stores</h3>
-              <p>Apply, get verified, add your catalogue and start receiving orders. Most stores go live within a day of approval.</p>
+              <p>Apply, get verified, add your menu and start receiving orders. Stores go live after approval.</p>
               <ApplyButton
                 applicationType="merchant"
                 className="btn-primary !border-ink mt-4"
@@ -299,13 +305,13 @@ export default function HomePage() {
             </Reveal>
             <Reveal className="c">
               <h3>Riders</h3>
-              <p>Own a bike with valid papers? Get approved within 48 hours and go online whenever you want. Weekly settlements.</p>
+              <p>Apply to deliver orders in the service areas. Rider approval follows identity and document checks.</p>
               <ApplyButton
                 applicationType="rider"
                 className="btn-primary !border-ink mt-4"
                 style={{ border: "2px solid #171717" }}
               >
-                Apply to ride
+                Apply as a rider
               </ApplyButton>
             </Reveal>
           </div>

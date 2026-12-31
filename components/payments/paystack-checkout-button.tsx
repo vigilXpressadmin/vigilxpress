@@ -31,6 +31,7 @@ export function PaystackCheckoutButton({
   const [verifying, setVerifying] = useState(false);
   const [message, setMessage] = useState('');
   const [paid, setPaid] = useState(false);
+  const [deliveryPin, setDeliveryPin] = useState<string | null>(null);
   const { showToast } = useToast();
 
   useEffect(() => {
@@ -88,6 +89,7 @@ export function PaystackCheckoutButton({
 
       if (data.success && data.status === 'paid') {
         setPaid(true);
+        setDeliveryPin(typeof data.deliveryPin === 'string' ? data.deliveryPin : null);
         setMessage('Payment confirmed! Order status updated to Paid.');
         showToast('Payment successful! Order confirmed.', 'success');
         onPaid?.();
@@ -164,6 +166,11 @@ export function PaystackCheckoutButton({
         <CheckCircle2 size={24} className="mx-auto text-ok" />
         <p className="text-sm font-extrabold">Payment Complete</p>
         <p className="text-xs text-neutral-600">Your order is now being processed.</p>
+        {deliveryPin && (
+          <p className="text-sm font-bold">
+            Delivery PIN: <span className="font-mono tracking-widest">{deliveryPin}</span>
+          </p>
+        )}
       </div>
     );
   }

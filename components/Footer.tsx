@@ -9,7 +9,7 @@ export default function Footer() {
         <div className="max-w-[22rem]">
           <Link href="/" className="flex min-h-11 items-center gap-2.5 font-extrabold text-[22px] text-white no-underline">
             <Image src="/assets/logo.png" alt="" width={38} height={38} />
-            <span>Vigil<b className="text-brand-500">Xpress</b></span>
+            <span>{SITE.name}</span>
           </Link>
           <p className="mt-3 leading-relaxed">{SITE.tagline}</p>
         </div>
@@ -31,8 +31,15 @@ export default function Footer() {
         <div>
           <h3 className="mb-3 text-sm font-extrabold uppercase tracking-[0.12em] text-white">Legal</h3>
           <nav aria-label="Legal" className="grid justify-start">
-            {["terms","privacy","refunds","cookies"].map(p => (
-              <Link key={p} className="inline-flex min-h-11 items-center pr-2 capitalize hover:text-white" href={`/${p}`}>{p}</Link>
+            {[
+              { label: 'Terms', href: '/terms' },
+              { label: 'Privacy', href: '/privacy' },
+              { label: 'Merchant partner terms', href: '/merchant-terms' },
+              { label: 'Rider partner terms', href: '/rider-terms' },
+              { label: 'Refunds', href: '/refunds' },
+              { label: 'Cookies', href: '/cookies' },
+            ].map(({ label, href }) => (
+              <Link key={href} className="inline-flex min-h-11 items-center pr-2 hover:text-white" href={href}>{label}</Link>
             ))}
           </nav>
         </div>
@@ -43,7 +50,7 @@ export default function Footer() {
             <a className="inline-flex min-h-11 items-center hover:text-white" href={waLink()} target="_blank" rel="noopener">Chat on WhatsApp</a>
             <a className="inline-flex min-h-11 items-center hover:text-white" href={SITE.instagram} target="_blank" rel="noopener">Instagram</a>
             <a className="inline-flex min-h-11 items-center hover:text-white" href={SITE.facebook} target="_blank" rel="noopener">Facebook</a>
-            <a className="inline-flex min-h-11 items-center hover:text-white" href={SITE.x} target="_blank" rel="noopener">X</a>
+            {SITE.x && <a className="inline-flex min-h-11 items-center hover:text-white" href={SITE.x} target="_blank" rel="noopener">X</a>}
           </nav>
         </div>
       </div>

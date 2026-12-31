@@ -1,49 +1,45 @@
-import LegalPage from "@/components/LegalPage";
-import { SITE } from "@/lib/site";
+import LegalPage from '@/components/LegalPage';
+import { SITE } from '@/lib/site';
 
-export const metadata = { title: "Privacy Policy" };
+export const metadata = { title: 'Privacy Policy' };
 
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated="October 2026"
-      intro="What data we collect, why, and who we share it with.">
-      <h2>1. What we collect</h2>
+    <LegalPage
+      title="Privacy Policy"
+      updated="October 2026"
+      intro={`How ${SITE.name} collects and uses information for customers, merchants and riders in Ogun State.`}
+    >
+      <h2>1. Information we collect</h2>
       <ul>
-        <li><b>Account data:</b> name, email address and phone number when you sign up.</li>
-        <li><b>Order data:</b> delivery address, order contents, amounts, statuses and your delivery PIN usage.</li>
-        <li><b>Payment data:</b> processed entirely by Paystack. We receive only a confirmation and transaction reference — we never see or store your card number, PIN or CVV.</li>
-        <li><b>Support conversations:</b> messages you send us by email or WhatsApp.</li>
+        <li><b>Account details:</b> name, email, phone number and profile information.</li>
+        <li><b>Customer orders:</b> order contents, delivery address, payment status, support history and delivery PIN activity.</li>
+        <li><b>Merchant information:</b> business and store details, menu or catalogue information, operating hours and payout details.</li>
+        <li><b>Rider information:</b> contact and identity information, rider ID, submitted identity or eligibility documents, document status and expiry dates. We collect these to assess applications, protect marketplace users and meet legal or operational requirements.</li>
+        <li><b>Payment information:</b> Paystack processes payment credentials. We receive transaction references and payment confirmations, not full card numbers, PINs or CVVs.</li>
+        <li><b>Technical information:</b> device and diagnostic information needed to secure and operate the service.</li>
       </ul>
 
-      <h2>2. How we use it</h2>
+      <h2>2. How we use information</h2>
+      <p>We use information to create and secure accounts, process orders and payments, coordinate deliveries, review merchant and rider applications, verify identity and documents, provide support, prevent fraud, meet legal obligations and improve the platform. Optional marketing messages can be stopped at any time.</p>
+
+      <h2>3. Who receives information</h2>
       <ul>
-        <li>To process and deliver your orders, and to keep the live order tracker accurate.</li>
-        <li>To verify payments and prevent fraud.</li>
-        <li>To provide customer support and resolve disputes.</li>
-        <li>To improve the platform (we may aggregate and anonymize data for this).</li>
-        <li>To send service updates. Marketing messages are optional and you can opt out anytime.</li>
+        <li>Merchants receive customer details needed to prepare and fulfil an order.</li>
+        <li>Assigned riders receive delivery information needed to complete the handover.</li>
+        <li>Authorized operations staff may access merchant and rider application information, including identity documents, for verification and support.</li>
+        <li>Paystack and hosting or infrastructure providers process information needed to provide their services under appropriate safeguards.</li>
       </ul>
+      <p>We do not sell personal information. We disclose it to authorities only when required by law or needed to protect people, rights or the service.</p>
 
-      <h2>3. Who we share it with</h2>
-      <ul>
-        <li><b>Restaurants</b> receive your name, delivery address and order contents — nothing more.</li>
-        <li><b>Riders</b> receive your name, phone number (masked where possible), delivery address and order ID. Riders never receive payment details.</li>
-        <li><b>Paystack</b> processes your payment information under its own privacy policy.</li>
-        <li><b>Hosting and infrastructure providers</b> that keep VigilXpress running, under data-processing agreements.</li>
-        <li>We do not sell personal data. Period.</li>
-      </ul>
+      <h2>4. Storage, access and retention</h2>
+      <p>We limit access to sensitive identity documents to people who need them for verification or operations and use reasonable safeguards to protect stored information. We retain records for as long as needed for service, safety, accounting, legal and dispute-resolution purposes, then delete or anonymize them where appropriate.</p>
 
-      <h2>4. Retention and security</h2>
-      <p>We keep order records as required for accounting, tax and dispute-resolution purposes, then delete or anonymize them. Data is encrypted in transit and access inside our team is limited to those who need it.</p>
+      <h2>5. Your choices and rights</h2>
+      <p>You may ask to access or correct your information, or request deletion where applicable. Some records may need to be retained to meet legal or safety requirements. Contact <a href={`mailto:${SITE.email}`} className="text-brand-600 underline">{SITE.email}</a> to make a request. We handle requests under applicable Nigerian data-protection law.</p>
 
-      <h2>5. Your rights</h2>
-      <p>You can request a copy of your data, correct it, or ask us to delete your account at any time by emailing <a href={`mailto:${SITE.email}`} className="text-brand-600 underline">{SITE.email}</a>. We respond within a reasonable time, in line with the Nigeria Data Protection Regulation (NDPR) and the Nigeria Data Protection Act 2023.</p>
-
-      <h2>6. Cookies</h2>
-      <p>See our <a href="/cookies" className="text-brand-600 underline">Cookies policy</a>.</p>
-
-      <h2>7. Changes</h2>
-      <p>If we make material changes to this policy, we will update this page. Continued use after an update means you accept the revised policy.</p>
+      <h2>6. Cookies and changes</h2>
+      <p>See our <a href="/cookies" className="text-brand-600 underline">Cookies policy</a>. We will post material changes to this page with an updated date.</p>
     </LegalPage>
   );
 }

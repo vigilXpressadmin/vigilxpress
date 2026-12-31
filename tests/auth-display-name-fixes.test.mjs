@@ -72,6 +72,7 @@ test('lib/auth/use-user-session.ts guards against concurrent logout and exports 
   assert.ok(sessionHook.includes('export function updateSessionUserName('), 'Exports updateSessionUserName for non-redundant sync');
   assert.ok(sessionHook.includes('if (isSigningOut) return false;'), 'Guards against repeated concurrent logout');
   assert.ok(sessionHook.includes("showToast(error.message || 'Error signing out', 'error');"), 'Shows error on signOut failure');
+  assert.ok(sessionHook.includes('return false;'), 'Keeps the user on the current session when both sign-out attempts fail');
   assert.ok(sessionHook.includes('invalidateRoleDashboardData();'), 'Invalidates cached role dashboard state on signOut');
 });
 

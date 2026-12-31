@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { motion, useMotionValue, useSpring, useTransform } from 'framer-motion';
-import { Mail, Lock, User, UserRound, Bike, Store, Phone, Eye, EyeOff, ArrowLeft } from 'lucide-react';
+import { Mail, Lock, User, Eye, EyeOff, ArrowLeft } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { SITE } from '@/lib/site';
 import { createClient } from '@/lib/supabase/client';
@@ -20,11 +20,8 @@ export interface AuthSubmitData {
   password: string;
   fullName?: string;
   phone?: string;
-  requestedRole: RequestedAccountRole;
   rememberMe?: boolean;
 }
-
-export type RequestedAccountRole = 'customer' | 'rider' | 'merchant';
 
 interface AuthCardProps {
   mode: 'login' | 'register';
@@ -32,8 +29,6 @@ interface AuthCardProps {
   loading?: boolean;
   onGoogleSignIn?: () => Promise<void> | void;
   googleLoading?: boolean;
-  requestedRole?: RequestedAccountRole;
-  onRequestedRoleChange?: (role: RequestedAccountRole) => void;
   inlineError?: string | null;
   inlineErrorAction?: React.ReactNode;
   onInlineErrorChange?: (value: string | null) => void;
@@ -48,12 +43,6 @@ interface AuthCardProps {
   onDuplicateAccountClose?: () => void;
   onDuplicateAccountLogin?: () => void;
 }
-
-const ROLE_OPTIONS = [
-  { value: 'customer', label: 'Customer', icon: UserRound },
-  { value: 'rider', label: 'Rider', icon: Bike },
-  { value: 'merchant', label: 'Merchant', icon: Store },
-] as const;
 
 // Official Google "G" multicolor SVG icon
 function GoogleIcon({ className = 'w-5 h-5' }: { className?: string }) {
@@ -85,8 +74,6 @@ export function AuthCard({
   loading: externalLoading,
   onGoogleSignIn,
   googleLoading: externalGoogleLoading,
-  requestedRole = 'customer',
-  onRequestedRoleChange,
   inlineError,
   inlineErrorAction,
   onInlineErrorChange,
@@ -219,7 +206,7 @@ export function AuthCard({
 
     try {
       setInternalLoading(true);
-      await onSubmit({ email, password, fullName, phone, requestedRole, rememberMe });
+      await onSubmit({ email, password, fullName, phone, rememberMe });
     } catch (err: unknown) {
       const errorMsg = err instanceof Error ? err.message : 'Authentication failed';
       const normalized = errorMsg.toLowerCase();
@@ -421,36 +408,6 @@ export function AuthCard({
                   {inlineErrorAction}
                 </div>
               )}
-              {!isLogin && (
-                <fieldset>
-                  <legend className="mb-2 text-xs font-medium text-white/70">I&apos;m joining as</legend>
-                  <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Account type">
-                    {ROLE_OPTIONS.map(({ value, label, icon: Icon }) => (
-                      <button
-                        key={value}
-                        type="button"
-                        role="radio"
-                        aria-checked={requestedRole === value}
-                        onClick={() => onRequestedRoleChange?.(value)}
-                        className={`grid min-h-16 place-items-center gap-1 rounded-xl border px-2 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
-                          requestedRole === value
-                            ? 'border-brand-500 bg-brand-500/15 text-white'
-                            : 'border-white/10 bg-white/[0.03] text-white/65 hover:bg-white/[0.08]'
-                        }`}
-                      >
-                        <Icon size={18} aria-hidden="true" />
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                  {(requestedRole === 'rider' || requestedRole === 'merchant') && (
-                    <p className="mt-2 text-xs leading-relaxed text-amber-200">
-                      Your account will be reviewed by our team before you can start.
-                    </p>
-                  )}
-                </fieldset>
-              )}
-
               {/* Full Name (register only) */}
               {!isLogin && (
                 <div>
@@ -464,24 +421,6 @@ export function AuthCard({
                       onChange={(e) => setFullName(e.target.value)}
                       placeholder="e.g. Tayo Adebayo"
                       className="w-full rounded-xl border border-white/10 bg-white/[0.05] pl-10 pr-4 py-3 text-sm text-white placeholder-white/35 outline-none focus:border-brand-500 focus:bg-white/[0.08] focus:ring-1 focus:ring-brand-500 transition-all duration-200"
-                    />
-                  </div>
-                </div>
-              )}
-
-              {!isLogin && (requestedRole === 'rider' || requestedRole === 'merchant') && (
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-white/70">Phone number</label>
-                  <div className="relative">
-                    <Phone size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-white/40" />
-                    <input
-                      type="tel"
-                      required
-                      value={phone}
-                      onChange={(event) => setPhone(event.target.value)}
-                      placeholder="080… or +234…"
-                      autoComplete="tel"
-                      className="w-full rounded-xl border border-white/10 bg-white/[0.05] py-3 pl-10 pr-4 text-sm text-white placeholder-white/35 outline-none transition-all duration-200 focus:border-brand-500 focus:bg-white/[0.08] focus:ring-1 focus:ring-brand-500"
                     />
                   </div>
                 </div>
@@ -583,7 +522,7 @@ export function AuthCard({
               </button>
             </form>
 
-            {(isLogin || requestedRole === 'customer') && (
+            {(isLogin || mode === 'register') && (
               <>
                 {/* Divider */}
                 <div className="relative my-6 text-center">
@@ -662,7 +601,7 @@ export function AuthCard({
               You already have an account
             </h2>
             <p id="duplicate-account-description" className="mt-3 break-words text-sm leading-relaxed text-white/75">
-              <span className="font-semibold text-white">{duplicateAccountEmail}</span> is already registered with VigilXpress. Log in to continue.
+              <span className="font-semibold text-white">{duplicateAccountEmail}</span> is already registered with {SITE.name}. Log in to continue.
             </p>
             <p className="mt-2 text-sm leading-relaxed text-white/75">
               If you signed up with Google, use Continue with Google.

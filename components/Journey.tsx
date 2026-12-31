@@ -3,7 +3,7 @@ const STEPS = [
   { title: "Pay", desc: "One secure Paystack checkout." },
   { title: "Confirm", desc: "The kitchen accepts your order." },
   { title: "Prepare", desc: "Your food is cooked fresh." },
-  { title: "Ride", desc: "A rider brings it to your door." },
+  { title: "Delivery", desc: "A rider brings your order to your door." },
 ] as const;
 
 export default function Journey() {

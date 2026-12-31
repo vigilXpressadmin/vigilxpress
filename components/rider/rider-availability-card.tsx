@@ -3,37 +3,30 @@
 import React, { useState, useEffect } from 'react';
 import { Bike, Power, Radio, ShieldCheck } from 'lucide-react';
 import { useToast } from '@/components/ui/toast';
-import { createClient } from '@/lib/supabase/client';
 import { LiquidWaveSpinner } from '@/components/ui/spinner-10';
 
 export function RiderAvailabilityCard() {
   const [online, setOnline] = useState(false);
   const [updating, setUpdating] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const { showToast } = useToast();
 
   useEffect(() => {
     let isMounted = true;
     async function loadRiderStatus() {
       try {
-        const supabase = createClient();
-        const {
-          data: { user },
-        } = await supabase.auth.getUser();
-
-        if (user && isMounted) {
-          const { data: rider } = await supabase
-            .from('riders')
-            .select('is_online')
-            .eq('user_id', user.id)
-            .maybeSingle();
-
-          if (rider && isMounted) {
-            setOnline(rider.is_online ?? false);
-          }
+        const response = await fetch('/api/rider/availability', { cache: 'no-store' });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'Could not load rider availability.');
+        if (isMounted) {
+          setOnline(result.isOnline === true);
+          setError(null);
         }
       } catch (err) {
-        console.warn('RiderAvailabilityCard: error loading status', err);
+        if (isMounted) {
+          setError(err instanceof Error ? err.message : 'Could not load rider availability.');
+        }
       } finally {
         if (isMounted) setLoading(false);
       }
@@ -48,30 +41,27 @@ export function RiderAvailabilityCard() {
   const handleToggle = async () => {
     const next = !online;
     setUpdating(true);
+    setError(null);
 
     try {
-      const supabase = createClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-
-      if (user) {
-        await supabase
-          .from('riders')
-          .update({ is_online: next })
-          .eq('user_id', user.id);
-      }
-
-      setOnline(next);
+      const response = await fetch('/api/rider/availability', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ online: next }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Could not update rider availability.');
+      setOnline(result.isOnline === true);
       showToast(
-        next
+        result.isOnline
           ? 'You are now ONLINE. System will route nearby delivery jobs to you.'
           : 'You are now OFFLINE. Delivery dispatch paused.',
-        next ? 'success' : 'info'
+        result.isOnline ? 'success' : 'info'
       );
     } catch (err) {
-      console.warn('Error updating rider online status', err);
-      setOnline(next); // Optimistic fallback
+      const message = err instanceof Error ? err.message : 'Could not update rider availability.';
+      setError(message);
+      showToast(message, 'error');
     } finally {
       setUpdating(false);
     }
@@ -114,11 +104,12 @@ export function RiderAvailabilityCard() {
       </div>
 
       <div className="mt-6 flex flex-col sm:flex-row items-center gap-3 pt-4 border-t border-line/60">
+        {error && <p className="w-full text-sm text-red-700" role="alert">{error}</p>}
         <button
           type="button"
           onClick={handleToggle}
-          disabled={updating}
-          className={`w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl font-bold text-sm transition-all active:scale-[0.98] ${
+          disabled={updating || loading}
+          className={`min-h-12 w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl font-bold text-sm transition-all active:scale-[0.98] ${
             online
               ? 'bg-neutral-200 text-neutral-800 hover:bg-neutral-300 border border-neutral-300'
               : 'bg-brand-500 text-ink hover:bg-brand-400 shadow-md shadow-brand-500/20'

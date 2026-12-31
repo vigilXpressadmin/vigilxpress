@@ -3,8 +3,9 @@
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
+import { SITE } from '@/lib/site';
 import { useToast } from '@/components/ui/toast';
-import { AuthCard, type AuthSubmitData, type RequestedAccountRole } from '@/components/auth/auth-card';
+import { AuthCard, type AuthSubmitData } from '@/components/auth/auth-card';
 
 function RegisterForm() {
   const router = useRouter();
@@ -12,7 +13,6 @@ function RegisterForm() {
   const { showToast } = useToast();
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
-  const [requestedRole, setRequestedRole] = useState<RequestedAccountRole>('customer');
   const [inlineError, setInlineError] = useState<string | null>(null);
   const [clearPasswordSignal, setClearPasswordSignal] = useState(0);
   const [lastEmail, setLastEmail] = useState('');
@@ -64,32 +64,7 @@ function RegisterForm() {
     }
   }
 
-  function normalizeNigerianPhone(value: string): string {
-    const digits = value.replace(/\D/g, '');
-    if (digits.startsWith('234')) return `+${digits}`;
-    if (digits.startsWith('0')) return `+234${digits.slice(1)}`;
-    return `+234${digits}`;
-  }
-
-  async function setRequestedRoleCookie(role: RequestedAccountRole) {
-    const response = role === 'customer'
-      ? await fetch('/api/auth/role-request', { method: 'DELETE' })
-      : await fetch('/api/auth/role-request', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ role }),
-        });
-    if (!response.ok) throw new Error('Could not prepare your account request. Please try again.');
-  }
-
-  async function clearRequestedRoleCookie() {
-    try {
-      await fetch('/api/auth/role-request', { method: 'DELETE' });
-    } catch {
-    }
-  }
-
-  async function handleRegister({ email, password, fullName, phone }: AuthSubmitData) {
+  async function handleRegister({ email, password, fullName }: AuthSubmitData) {
     const supabase = createClient();
     if (!supabase) {
       setInlineError('Registration service is not configured.');
@@ -99,7 +74,6 @@ function RegisterForm() {
     setInlineError(null);
     setLastEmail(email);
     try {
-      await setRequestedRoleCookie(requestedRole);
       const redirectTo = `${window.location.origin}/auth/callback${next ? `?next=${encodeURIComponent(next)}` : ''}`;
       const { data, error } = await supabase.auth.signUp({
         email,
@@ -108,13 +82,12 @@ function RegisterForm() {
           emailRedirectTo: redirectTo,
           data: {
             full_name: fullName || '',
-            phone: phone ? normalizeNigerianPhone(phone) : '',
+            phone: '',
           },
         },
       });
 
       if (error) {
-        await clearRequestedRoleCookie();
         const normalized = (error.message || '').toLowerCase();
         if (error.code === 'user_already_exists' || normalized.includes('already registered')) {
           setDuplicateAccountEmail(email);
@@ -128,7 +101,6 @@ function RegisterForm() {
       }
 
       if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
-        await clearRequestedRoleCookie();
         setDuplicateAccountEmail(email);
         setClearPasswordSignal((value) => value + 1);
         return;
@@ -137,33 +109,13 @@ function RegisterForm() {
       if (!data.session) {
         setSuccessEmail(email);
         setResendFeedback(null);
-        setSuccessTitle(requestedRole === 'customer' ? 'Check your email' : 'Application received');
-        setSuccessMessage(requestedRole === 'customer'
-          ? 'Account created. Check your email and confirm your address, then log in.'
-          : 'Confirm your email first, then our team reviews your account before you can start.');
+        setSuccessTitle('Check your email');
+        setSuccessMessage('Your customer account is ready. Confirm your email, then sign in to order or apply for a partner role.');
         return;
       }
 
-      if (data.session && (requestedRole === 'rider' || requestedRole === 'merchant')) {
-        const { error: requestError } = await supabase.rpc('request_account_role', {
-          requested: requestedRole,
-        });
-        if (requestError) {
-          setInlineError(requestError.message || 'We could not submit your account request.');
-          return;
-        }
-        await fetch('/api/auth/role-request', { method: 'DELETE' });
-      }
-
-      if (requestedRole === 'customer') {
-        showToast('Account created. Welcome to VigilXpress.', 'success');
-        router.push('/dashboard');
-      } else if (data.session) {
-        showToast('Your account request is pending review.', 'success');
-        router.push(`/${requestedRole}`);
-      } else {
-        showToast('Check your email to confirm your account. Your review request will follow confirmation.', 'success');
-      }
+      showToast(`Account created. Welcome to ${SITE.name}.`, 'success');
+      router.push(next || '/stores');
       router.refresh();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Registration failed';
@@ -181,7 +133,6 @@ function RegisterForm() {
     }
     setGoogleLoading(true);
     try {
-      await setRequestedRoleCookie(requestedRole);
       const origin = window.location.origin;
       const callbackUrl = `${origin}/auth/callback${
         next ? `?next=${encodeURIComponent(next)}` : ''
@@ -197,7 +148,6 @@ function RegisterForm() {
         },
       });
       if (error) {
-        await fetch('/api/auth/role-request', { method: 'DELETE' });
         setInlineError(error.message.includes('fetch') ? "We can't reach the server. Check your connection and try again." : error.message);
         setGoogleLoading(false);
       }
@@ -238,8 +188,6 @@ function RegisterForm() {
       loading={loading}
       onGoogleSignIn={handleGoogleSignIn}
       googleLoading={googleLoading}
-      requestedRole={requestedRole}
-      onRequestedRoleChange={setRequestedRole}
       inlineError={inlineError}
       onInlineErrorChange={setInlineError}
       clearPasswordSignal={clearPasswordSignal}

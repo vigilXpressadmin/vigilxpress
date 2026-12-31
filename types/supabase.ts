@@ -1,8 +1,105 @@
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
-export interface Profile { id: string; full_name: string; phone: string | null; avatar_path: string | null; created_at: string; updated_at: string; }
+export interface Profile { id: string; full_name: string; phone: string | null; avatar_path: string | null; created_at: string; updated_at: string; account_status?: string; account_status_reason?: string | null; account_status_updated_at?: string; account_status_updated_by?: string | null; }
 export interface Merchant { id: string; owner_id: string; business_name: string; approval_status: 'pending'|'approved'|'rejected'|'suspended'; created_at: string; updated_at: string; }
 export interface Store { id: string; merchant_id: string; slug: string; name: string; category: string; description: string; is_open: boolean; is_approved: boolean; created_at: string; updated_at: string; }
 export interface Product { id: string; store_id: string; category_id: string | null; name: string; description: string; price_kobo: number; image_path: string | null; is_available: boolean; is_approved: boolean; created_at: string; updated_at: string; }
 export interface OrderGroup { id: string; customer_id: string; status: string; idempotency_key: string; delivery_address: Json; payable_kobo: number; currency: string; created_at: string; updated_at: string; }
 export interface Order { id: string; order_group_id: string; merchant_id: string; store_id: string; status: string; subtotal_kobo: number; merchant_allocation_kobo: number; created_at: string; updated_at: string; }
 export interface Payment { id: string; order_group_id: string; provider: string; reference: string; access_code: string | null; amount_kobo: number; currency: string; status: string; idempotency_key: string; verified_at: string | null; created_at: string; updated_at: string; }
+
+type Table<
+  Row extends Record<string, unknown>,
+  Insert extends Record<string, unknown> = Partial<Row>,
+  Update extends Record<string, unknown> = Partial<Row>,
+> = {
+  Row: Row;
+  Insert: Insert;
+  Update: Update;
+  Relationships: [];
+};
+
+export interface Database {
+  public: {
+    Tables: {
+      payments: Table<Payment & { method: string } & Record<string, unknown>>;
+      financial_settings: Table<{ key: string; value: Json; updated_at: string } & Record<string, unknown>>;
+      delivery_zones: Table<{
+        id: string;
+        distance_band: string | null;
+        fee_min_naira: number | null;
+        fee_max_naira: number | null;
+        fee_kobo: number;
+        is_active: boolean;
+      } & Record<string, unknown>>;
+      order_groups: Table<OrderGroup & {
+        delivery_fee_kobo: number;
+        service_fee_kobo: number;
+      } & Record<string, unknown>>;
+      user_roles: Table<{ user_id: string; role: string; status?: string; status_reason?: string | null; status_updated_at?: string; status_updated_by?: string | null } & Record<string, unknown>>;
+      profiles: Table<Profile & { email?: string | null; avatar_url?: string | null; requested_role?: string; approval_status?: string } & Record<string, unknown>>;
+      riders: Table<{ id: string; user_id: string; approval_status: string; is_online: boolean; service_area_id?: string | null } & Record<string, unknown>>;
+      delivery_jobs: Table<{ id: string; order_group_id: string; status: string; delivery_zone_id?: string | null; delivery_fee_kobo?: number } & Record<string, unknown>>;
+      delivery_assignments: Table<{ id: string; delivery_job_id: string; rider_id: string; status: string } & Record<string, unknown>>;
+    };
+    Views: { [_ in never]: never };
+    Functions: {
+      consume_api_rate_limit: {
+        Args: { p_bucket: string; p_limit: number; p_window_seconds: number };
+        Returns: boolean;
+      };
+      create_checkout_order: {
+        Args: {
+          p_customer_id: string;
+          p_address: Json;
+          p_items: Json;
+          p_distance_band: string;
+        };
+        Returns: {
+          order_group_id: string;
+          payment_id: string;
+          reference: string;
+          amount_kobo: number;
+          currency: string;
+          delivery_fee_kobo: number;
+          service_fee_kobo: number;
+        }[];
+      };
+      mark_payment_success: {
+        Args: {
+          p_reference: string;
+          p_amount_kobo: number;
+          p_currency: string;
+          p_provider_event_id: string | null;
+          p_payload: Json;
+        };
+        Returns: Json;
+      };
+      customer_get_delivery_pin: {
+        Args: { p_order_group_id: string; p_customer_id: string };
+        Returns: string | null;
+      };
+      current_user_usable_roles: {
+        Args: Record<PropertyKey, never>;
+        Returns: string[];
+      };
+      set_rider_availability: {
+        Args: { p_is_online: boolean };
+        Returns: boolean;
+      };
+      admin_set_role_status: {
+        Args: { p_target_user: string; p_role: string; p_status: string; p_reason: string };
+        Returns: undefined;
+      };
+      admin_set_account_status: {
+        Args: { p_target_user: string; p_status: string; p_reason: string };
+        Returns: undefined;
+      };
+      admin_review_partner_application: {
+        Args: { p_application_id: string; p_decision: string; p_reason: string };
+        Returns: undefined;
+      };
+    };
+    Enums: { [_ in never]: never };
+    CompositeTypes: { [_ in never]: never };
+  };
+}

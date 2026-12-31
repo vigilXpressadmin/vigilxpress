@@ -43,7 +43,7 @@ export function MerchantCard({ merchant }: { merchant: MerchantSummary }) {
 
           <div className="flex items-center gap-1.5 self-start text-xs font-semibold px-2 py-1 rounded-lg bg-black/40 text-white backdrop-blur-md">
             <Store size={13} className="text-brand-400" />
-            <span>Verified Kitchen</span>
+            <span>{merchant.isDemo ? 'Demo' : merchant.isVerified ? 'Verified Store' : 'Store'}</span>
           </div>
         </div>
 
@@ -53,7 +53,7 @@ export function MerchantCard({ merchant }: { merchant: MerchantSummary }) {
             <h3 className="font-extrabold text-ink text-lg leading-snug group-hover:text-brand-600 transition-colors">
               {merchant.name}
             </h3>
-            {merchant.rating > 0 && (
+            {!merchant.isDemo && merchant.rating !== undefined && merchant.rating > 0 && (
               <div className="flex items-center gap-1 text-xs font-black text-amber-600 bg-amber-50 px-2 py-0.5 rounded-md shrink-0">
                 <Star size={12} className="fill-amber-400 text-amber-400" />
                 <span>{merchant.rating.toFixed(1)}</span>

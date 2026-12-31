@@ -1,6 +1,7 @@
 import type { MerchantSummary, ProductSummary } from '@/lib/types';
-import { createServerClient } from '@supabase/ssr';
-import { cookies } from 'next/headers';
+import { createClient } from '@/lib/supabase/server';
+
+const showDemo = process.env.NEXT_PUBLIC_SHOW_DEMO === 'true';
 
 const demoMerchants: MerchantSummary[] = [
   {
@@ -8,78 +9,78 @@ const demoMerchants: MerchantSummary[] = [
     slug: 'mama-risikats-kitchen',
     name: "Mama Risikat's Kitchen",
     category: 'Food',
-    rating: 4.9,
     deliveryEta: '20–35 min',
-    area: 'Oke-Ilewo',
-    description: 'Authentic Abeokuta amala, hot goat meat ewedu, and gbegiri cooked with firewood tradition.',
+    area: 'Sagamu',
+    description: 'Authentic amala, hot goat meat ewedu, and gbegiri cooked with firewood tradition.',
     isOpen: true,
     minOrderKobo: 200000,
     tags: ['Amala', 'Swallow', 'Traditional', 'Local'],
+    isDemo: true,
   },
   {
     id: 'demo-suya-spot',
-    slug: 'suya-spot-oke-ilewo',
-    name: 'Suya Spot Oke-Ilewo',
+    slug: 'suya-spot-ikenne',
+    name: 'Suya Spot Ikenne',
     category: 'Food',
-    rating: 4.8,
     deliveryEta: '25–40 min',
-    area: 'Oke-Ilewo',
+    area: 'Ikenne',
     description: 'Fresh spiced beef suya, chicken suya, roasted ram, and sliced onions with artisanal yaji spice.',
     isOpen: true,
     minOrderKobo: 150000,
     tags: ['Suya', 'Grill', 'Late Night', 'Spicy'],
+    isDemo: true,
   },
   {
     id: 'demo-sunrise-kitchen',
     slug: 'sunrise-kitchen',
     name: 'Sunrise Kitchen & Grill',
     category: 'Food',
-    rating: 4.8,
     deliveryEta: '25–40 min',
-    area: 'Ibara',
+    area: 'Ilisan',
     description: 'Smoky party jollof rice, fried rice, crispy chicken, and hearty catfish pepper soup.',
     isOpen: true,
     minOrderKobo: 250000,
     tags: ['Jollof', 'Fast Food', 'Pepper Soup', 'Rice'],
+    isDemo: true,
   },
   {
     id: 'demo-green-basket',
     slug: 'green-basket-groceries',
     name: 'Green Basket Groceries',
     category: 'Grocery',
-    rating: 4.7,
     deliveryEta: '30–50 min',
-    area: 'Kuto',
+    area: 'Iperu',
     description: 'Farm-fresh tomatoes, peppers, plantains, grains, cooking oils, and household essentials.',
     isOpen: true,
     minOrderKobo: 300000,
     tags: ['Fresh Produce', 'Pantry', 'Groceries', 'Vegetables'],
+    isDemo: true,
   },
   {
     id: 'demo-sweet-tooth',
     slug: 'sweet-tooth-bakery',
     name: 'Sweet Tooth Cafe & Bakery',
     category: 'Drinks',
-    rating: 4.9,
     deliveryEta: '15–30 min',
-    area: 'Adigbe',
+    area: 'Odogbolu',
     description: 'Oven-fresh bread, meat pies, gourmet cakes, chilled fruit smoothies, and iced coffees.',
     isOpen: true,
     minOrderKobo: 150000,
     tags: ['Bakery', 'Pastries', 'Smoothies', 'Coffee'],
+    isDemo: true,
   },
   {
     id: 'demo-campus-bites',
     slug: 'campus-bites-funaab',
     name: 'Campus Bites & Fast Food',
     category: 'Food',
-    rating: 4.6,
     deliveryEta: '20–35 min',
-    area: 'Camp / FUNAAB',
+    area: 'Ikenne',
     description: 'Quick student combos, burgers, loaded shawarma, noodles, and cold beverages delivered fast.',
     isOpen: true,
     minOrderKobo: 120000,
     tags: ['Shawarma', 'Burgers', 'Students', 'Fast Delivery'],
+    isDemo: true,
   },
 ];
 
@@ -93,7 +94,7 @@ const demoProducts: ProductSummary[] = [
     name: 'Fluffy Amala with Goat Meat & Ewedu',
     priceKobo: 420000,
     category: 'Swallows & Soups',
-    description: '2 wraps of piping hot Abeokuta black amala served with assorted goat meat and fresh gbegiri.',
+    description: '2 wraps of piping hot black amala served with assorted goat meat and fresh gbegiri.',
     available: true,
   },
   {
@@ -124,7 +125,7 @@ const demoProducts: ProductSummary[] = [
     id: 'p-ss-1',
     slug: 'special-beef-suya',
     merchantId: 'demo-suya-spot',
-    merchantName: 'Suya Spot Oke-Ilewo',
+    merchantName: 'Suya Spot Ikenne',
     name: 'Special Boneless Beef Suya (Large)',
     priceKobo: 350000,
     category: 'Suya & Grills',
@@ -135,7 +136,7 @@ const demoProducts: ProductSummary[] = [
     id: 'p-ss-2',
     slug: 'whole-grilled-chicken-suya',
     merchantId: 'demo-suya-spot',
-    merchantName: 'Suya Spot Oke-Ilewo',
+    merchantName: 'Suya Spot Ikenne',
     name: 'Smoked Chicken Suya Quarter',
     priceKobo: 420000,
     category: 'Suya & Grills',
@@ -146,7 +147,7 @@ const demoProducts: ProductSummary[] = [
     id: 'p-ss-3',
     slug: 'masa-with-suya',
     merchantId: 'demo-suya-spot',
-    merchantName: 'Suya Spot Oke-Ilewo',
+    merchantName: 'Suya Spot Ikenne',
     name: 'Golden Masa Cakes (4 pcs)',
     priceKobo: 120000,
     category: 'Sides',
@@ -273,50 +274,52 @@ const demoProducts: ProductSummary[] = [
   },
 ];
 
+function resolveProductImageUrl(imagePath: string | null | undefined): string | undefined {
+  if (!imagePath) return undefined;
+  if (imagePath.startsWith('http://') || imagePath.startsWith('https://')) return imagePath;
+  const baseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  if (!baseUrl) return undefined;
+  return `${baseUrl}/storage/v1/object/public/product-images/${imagePath.replace(/^\/+/, '')}`;
+}
+
+function formatStoreEta(store: {
+  default_prep_minutes?: number | null;
+  busy_mode?: boolean | null;
+  busy_extra_minutes?: number | null;
+}): string {
+  const basePrep = Math.max(5, Math.min(90, Number(store.default_prep_minutes) || 20));
+  const extra = store.busy_mode ? Math.max(0, Math.min(90, Number(store.busy_extra_minutes) || 15)) : 0;
+  const minMins = basePrep + extra;
+  const maxMins = minMins + 15;
+  return store.busy_mode ? `${minMins}-${maxMins} min (busy)` : `${minMins}-${maxMins} min`;
+}
+
 export async function getApprovedMerchants(): Promise<MerchantSummary[]> {
-  try {
-    const cookieStore = await cookies();
-    const supabase = createServerClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      {
-        cookies: {
-          getAll() {
-            return cookieStore.getAll();
-          },
-          setAll() {},
-        },
-      }
-    );
+  const supabase = await createClient();
+  const { data: dbStores, error } = await supabase
+    .from('stores')
+    .select(
+      'id, slug, name, category, description, town, is_open, is_approved, is_demo, busy_mode, busy_extra_minutes, default_prep_minutes, merchant_id, merchants!inner(approval_status,is_demo)'
+    )
+    .eq('is_approved', true)
+    .eq('merchants.approval_status', 'approved');
+  if (error) throw new Error(`Unable to load approved stores: ${error.message}`);
 
-    const { data: dbStores } = await supabase
-      .from('stores')
-      .select('id, name, is_approved, created_at')
-      .eq('is_approved', true);
+  const liveStores = (dbStores || [])
+    .filter((store) => showDemo || (!store.is_demo && !store.merchants[0]?.is_demo))
+    .map((store) => ({
+      id: store.id,
+      slug: store.slug,
+      name: store.name,
+      category: store.category,
+      area: store.town || undefined,
+      deliveryEta: formatStoreEta(store),
+      description: store.description || '',
+      isOpen: store.is_open,
+      isDemo: Boolean(store.is_demo || store.merchants[0]?.is_demo),
+    }));
 
-    if (dbStores && dbStores.length > 0) {
-      return dbStores.map((store) => {
-        const demoMatch = demoMerchants.find((merchant) => merchant.name === store.name);
-        return {
-          ...demoMatch,
-          id: store.id,
-          name: store.name,
-          slug: demoMatch?.slug || store.id,
-          category: demoMatch?.category || 'Store',
-          rating: demoMatch?.rating || 0,
-          deliveryEta: demoMatch?.deliveryEta || 'Contact store',
-          isOpen: demoMatch?.isOpen,
-          description: demoMatch?.description || '',
-          minOrderKobo: demoMatch?.minOrderKobo || 0,
-          tags: demoMatch?.tags || [],
-        };
-      });
-    }
-  } catch (err) {
-    console.warn('getApprovedMerchants: Supabase fetch error, using demo catalogue', err);
-  }
-
-  return demoMerchants;
+  return showDemo ? [...liveStores, ...demoMerchants] : liveStores;
 }
 
 export async function getMerchantBySlug(slug: string): Promise<MerchantSummary | null> {
@@ -325,45 +328,55 @@ export async function getMerchantBySlug(slug: string): Promise<MerchantSummary |
 }
 
 export async function getProductsByMerchant(merchantId: string): Promise<ProductSummary[]> {
-  try {
-    const cookieStore = await cookies();
-    const supabase = createServerClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      {
-        cookies: {
-          getAll() {
-            return cookieStore.getAll();
-          },
-          setAll() {},
-        },
-      }
-    );
-
-    const { data: dbProducts } = await supabase
-      .from('products')
-      .select('id, name, price_kobo, description, is_available, merchant_id')
-      .eq('merchant_id', merchantId);
-
-    if (dbProducts && dbProducts.length > 0) {
-      return dbProducts.map((p) => ({
-        id: p.id,
-        slug: p.name.toLowerCase().replace(/\s+/g, '-'),
-        merchantId: p.merchant_id,
-        merchantName: 'Verified Kitchen',
-        name: p.name,
-        priceKobo: p.price_kobo,
-        available: p.is_available,
-        description: p.description || '',
-      }));
-    }
-  } catch (err) {
-    console.warn('getProductsByMerchant: Supabase fetch error, using demo catalogue', err);
+  const demo = demoMerchants.find((merchant) => merchant.id === merchantId);
+  if (demo) {
+    return showDemo ? demoProducts.filter((product) => product.merchantId === merchantId) : [];
   }
 
-  return demoProducts.filter((p) => p.merchantId === merchantId);
+  const supabase = await createClient();
+  const { data: dbProducts, error } = await supabase
+    .from('products')
+    .select('id, name, price_kobo, description, image_path, is_available, is_demo, store_id, categories(name)')
+    .eq('store_id', merchantId);
+  if (error) throw new Error(`Unable to load store products: ${error.message}`);
+  return (dbProducts || [])
+    .filter((product) => showDemo || !product.is_demo)
+    .map((product) => {
+      const cat = Array.isArray(product.categories) ? product.categories[0] : product.categories;
+      return {
+        id: product.id,
+        slug: product.name.toLowerCase().replace(/\s+/g, '-'),
+        merchantId,
+        merchantName: 'Store',
+        name: product.name,
+        priceKobo: product.price_kobo,
+        image: resolveProductImageUrl(product.image_path),
+        category: (cat as { name?: string } | null)?.name || undefined,
+        available: product.is_available,
+        description: product.description || '',
+      };
+    });
 }
 
 export async function getAllProducts(): Promise<ProductSummary[]> {
-  return demoProducts;
+  const supabase = await createClient();
+  const { data: products, error } = await supabase
+    .from('products')
+    .select('id, name, price_kobo, description, image_path, is_available, is_demo, store_id, stores!inner(name,is_demo)')
+    .eq('is_available', true);
+  if (error) throw new Error(`Unable to load marketplace products: ${error.message}`);
+  const liveProducts = (products || [])
+    .filter((product) => showDemo || (!product.is_demo && !product.stores[0]?.is_demo))
+    .map((product) => ({
+      id: product.id,
+      slug: product.name.toLowerCase().replace(/\s+/g, '-'),
+      merchantId: product.store_id,
+      merchantName: product.stores[0]?.name || 'Store',
+      name: product.name,
+      priceKobo: product.price_kobo,
+      image: resolveProductImageUrl(product.image_path),
+      available: product.is_available,
+      description: product.description || '',
+    }));
+  return showDemo ? [...liveProducts, ...demoProducts] : liveProducts;
 }

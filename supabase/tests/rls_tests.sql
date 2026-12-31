@@ -351,6 +351,311 @@ begin
 end;
 $$;
 
+-- Phase 2: Merchant owner vs staff boundaries, cross-merchant isolation, and price snapshot immutability.
+reset role;
+insert into auth.users (
+  id, aud, role, email, encrypted_password, email_confirmed_at,
+  created_at, updated_at, raw_app_meta_data, raw_user_meta_data
+)
+values (
+  'a1000000-0000-4000-8000-000000000007', 'authenticated', 'authenticated',
+  'rls-staff-a@example.invalid', '', now(), now(), now(),
+  '{"provider":"email","providers":["email"]}', '{}'
+)
+on conflict (id) do nothing;
+
+insert into public.profiles (id, full_name, email)
+values ('a1000000-0000-4000-8000-000000000007', 'RLS Staff A', 'rls-staff-a@example.invalid')
+on conflict (id) do update set full_name = excluded.full_name, email = excluded.email;
+
+insert into public.user_roles (user_id, role)
+values ('a1000000-0000-4000-8000-000000000007', 'merchant_staff')
+on conflict do nothing;
+
+insert into public.merchant_staff_memberships (user_id, merchant_id, status)
+values ('a1000000-0000-4000-8000-000000000007', 'b1000000-0000-4000-8000-000000000001', 'active')
+on conflict (user_id, merchant_id) do update set status = 'active';
+
+insert into public.merchant_bank_accounts (merchant_id, bank_name, bank_code, account_number, account_name)
+values ('b1000000-0000-4000-8000-000000000001', 'Test Bank', '058', '0123456789', 'RLS Merchant A')
+on conflict (merchant_id) do nothing;
+
+insert into public.ledger_entries (account_id, order_id, entry_type, direction, amount_kobo, idempotency_key)
+values ('f7000000-0000-4000-8000-000000000001', 'f1000000-0000-4000-8000-000000000001', 'merchant_allocation', 'credit', 88000, 'rls-phase2-entry')
+on conflict (idempotency_key) do nothing;
+
+insert into public.merchant_settlements (merchant_id, amount_kobo, status, idempotency_key)
+values ('b1000000-0000-4000-8000-000000000001', 88000, 'paid', 'rls-phase2-settlement')
+on conflict (idempotency_key) do nothing;
+
+-- Merchant B cannot read or mutate Merchant A's products, store, bank account, or orders
+set local role authenticated;
+select set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000006', true);
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000006","role":"authenticated"}', true);
+do $$
+begin
+  if (select count(*) from public.merchant_bank_accounts where merchant_id = 'b1000000-0000-4000-8000-000000000001') <> 0 then
+    raise exception 'Merchant B read Merchant A bank account';
+  end if;
+  if (select count(*) from public.orders where merchant_id = 'b1000000-0000-4000-8000-000000000001') <> 0 then
+    raise exception 'Merchant B read Merchant A orders';
+  end if;
+  update public.products set price_kobo = 1 where id = 'd1000000-0000-4000-8000-000000000001';
+  if (select price_kobo from public.products where id = 'd1000000-0000-4000-8000-000000000001') = 1 then
+    raise exception 'Merchant B altered Merchant A product price';
+  end if;
+  update public.stores set is_open = false where id = 'c1000000-0000-4000-8000-000000000001';
+  begin
+    perform public.set_product_availability('d1000000-0000-4000-8000-000000000001', false);
+    raise exception 'Merchant B toggled Merchant A product availability';
+  exception when insufficient_privilege then null;
+  end;
+end;
+$$;
+
+-- Merchant Staff A: can read orders & toggle sold-out via RPC; CANNOT read bank/earnings/settlements or edit product price
+select set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000007', true);
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000007","role":"authenticated"}', true);
+do $$
+begin
+  if (select count(*) from public.orders where merchant_id = 'b1000000-0000-4000-8000-000000000001') = 0 then
+    raise exception 'Merchant staff cannot read assigned store orders';
+  end if;
+  if (select count(*) from public.merchant_bank_accounts where merchant_id = 'b1000000-0000-4000-8000-000000000001') <> 0 then
+    raise exception 'Merchant staff read owner bank account details';
+  end if;
+  if (select count(*) from public.ledger_entries where idempotency_key = 'rls-phase2-entry') <> 0 then
+    raise exception 'Merchant staff read merchant ledger entries (earnings)';
+  end if;
+  if (select count(*) from public.merchant_settlements where idempotency_key = 'rls-phase2-settlement') <> 0 then
+    raise exception 'Merchant staff read merchant settlements';
+  end if;
+  perform public.set_product_availability('d1000000-0000-4000-8000-000000000001', false);
+  perform public.set_product_availability('d1000000-0000-4000-8000-000000000001', true);
+  update public.products set price_kobo = 500 where id = 'd1000000-0000-4000-8000-000000000001';
+  update public.stores set is_open = false where id = 'c1000000-0000-4000-8000-000000000001';
+end;
+$$;
+
+-- Merchant Owner A: verify staff changes were blocked and price update leaves order_items snapshot untouched
+select set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000003', true);
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000003","role":"authenticated"}', true);
+do $$
+begin
+  if (select is_open from public.stores where id = 'c1000000-0000-4000-8000-000000000001') is not true then
+    raise exception 'Non-owner modified Merchant A store status';
+  end if;
+  if (select price_kobo from public.products where id = 'd1000000-0000-4000-8000-000000000001') <> 100000 then
+    raise exception 'Merchant staff altered product price directly';
+  end if;
+  update public.products set price_kobo = 250000 where id = 'd1000000-0000-4000-8000-000000000001';
+  if (select unit_price_kobo from public.order_items where id = 'f2000000-0000-4000-8000-000000000001') <> 100000 then
+    raise exception 'Product price update mutated existing order_items unit_price_kobo snapshot';
+  end if;
+  if (select count(*) from public.merchant_bank_accounts where merchant_id = 'b1000000-0000-4000-8000-000000000001') <> 1 then
+    raise exception 'Merchant owner cannot read own bank account';
+  end if;
+end;
+$$;
+
+-- Phase 2.2: customer access is independent from partner-role status, and
+-- role/account suspensions plus self-dealing guards are database-enforced.
+reset role;
+insert into public.user_roles (user_id, role)
+values
+  ('a1000000-0000-4000-8000-000000000003', 'customer'),
+  ('a1000000-0000-4000-8000-000000000007', 'customer')
+on conflict (user_id, role) do nothing;
+
+select set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000004', true);
+select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000004","role":"authenticated"}', true);
+set local role authenticated;
+do $$
+declare
+  v_roles text[];
+begin
+  v_roles := public.current_user_usable_roles();
+  if not (v_roles @> array['customer', 'rider']::text[]) then
+    raise exception 'Approved rider account did not retain customer and rider roles: %', v_roles;
+  end if;
+  if not public.set_rider_availability(true) then
+    raise exception 'Approved rider could not go online';
+  end if;
+end;
+$$;
+
+reset role;
+insert into public.order_groups (
+  id, customer_id, status, idempotency_key, delivery_address, payable_kobo,
+  currency, delivery_fee_kobo, service_fee_kobo
+)
+values (
+  'e1000000-0000-4000-8000-000000000004',
+  'a1000000-0000-4000-8000-000000000004',
+  'ready_for_pickup',
+  'rls-rider-own-group',
+  '{"city":"Ikenne","area":"Test","line1":"4 Test Road"}',
+  180000, 'NGN', 80000, 0
+);
+
+insert into public.delivery_jobs (
+  id, order_group_id, status, customer_delivery_pin_hash, delivery_fee_kobo
+)
+values (
+  'f5000000-0000-4000-8000-000000000002',
+  'e1000000-0000-4000-8000-000000000004',
+  'pending_assignment',
+  extensions.crypt('5678', extensions.gen_salt('bf')),
+  80000
+);
+
+do $$
+begin
+  begin
+    insert into public.delivery_assignments (delivery_job_id, rider_id, status)
+    values (
+      'f5000000-0000-4000-8000-000000000002',
+      'f4000000-0000-4000-8000-000000000001',
+      'offered'
+    );
+    raise exception 'Rider was assigned their own customer order';
+  exception when insufficient_privilege then
+    null;
+  end;
+end;
+$$;
+
+select set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000005', true);
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
+set local role authenticated;
+select public.admin_set_role_status(
+  'a1000000-0000-4000-8000-000000000004',
+  'rider',
+  'suspended',
+  'RLS test rider suspension'
+);
+
+select set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000004', true);
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000004","role":"authenticated"}', true);
+do $$
+declare
+  v_roles text[];
+begin
+  v_roles := public.current_user_usable_roles();
+  if not (v_roles @> array['customer']::text[]) or v_roles @> array['rider']::text[] then
+    raise exception 'Suspending rider access incorrectly changed customer access: %', v_roles;
+  end if;
+  if (select is_online from public.riders where user_id = auth.uid()) then
+    raise exception 'Suspended rider remained online';
+  end if;
+  begin
+    perform public.set_rider_availability(true);
+    raise exception 'Suspended rider was able to go online';
+  exception when insufficient_privilege then
+    null;
+  end;
+end;
+$$;
+
+reset role;
+do $$
+declare
+  v_order_group_id uuid;
+begin
+  select result.order_group_id
+  into v_order_group_id
+  from public.create_checkout_order(
+    'a1000000-0000-4000-8000-000000000004',
+    '{"label":"Home","line1":"5 Test Road","area":"Test","city":"Ikenne","instructions":""}'::jsonb,
+    '[{"productId":"d1000000-0000-4000-8000-000000000001","quantity":1}]'::jsonb,
+    'within_3km'
+  ) as result;
+  if not exists (
+    select 1 from public.order_groups
+    where id = v_order_group_id
+      and customer_id = 'a1000000-0000-4000-8000-000000000004'
+  ) then
+    raise exception 'Suspended rider role prevented the customer from ordering';
+  end if;
+end;
+$$;
+
+do $$
+begin
+  begin
+    perform * from public.create_checkout_order(
+      'a1000000-0000-4000-8000-000000000003',
+      '{"label":"Home","line1":"6 Test Road","area":"Test","city":"Ikenne","instructions":""}'::jsonb,
+      '[{"productId":"d1000000-0000-4000-8000-000000000001","quantity":1}]'::jsonb,
+      'within_3km'
+    );
+    raise exception 'Merchant owner placed an order at their own store';
+  exception when insufficient_privilege then
+    null;
+  end;
+
+  begin
+    perform * from public.create_checkout_order(
+      'a1000000-0000-4000-8000-000000000007',
+      '{"label":"Home","line1":"7 Test Road","area":"Test","city":"Ikenne","instructions":""}'::jsonb,
+      '[{"productId":"d1000000-0000-4000-8000-000000000001","quantity":1}]'::jsonb,
+      'within_3km'
+    );
+    raise exception 'Merchant staff placed an order at their own store';
+  exception when insufficient_privilege then
+    null;
+  end;
+end;
+$$;
+
+select set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000005', true);
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
+set local role authenticated;
+select public.admin_set_account_status(
+  'a1000000-0000-4000-8000-000000000002',
+  'suspended',
+  'RLS test whole-account suspension'
+);
+select set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000002', true);
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
+do $$
+begin
+  if cardinality(public.current_user_usable_roles()) <> 0 then
+    raise exception 'Suspended account retained usable roles';
+  end if;
+end;
+$$;
+select set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000005', true);
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
+select public.admin_set_account_status(
+  'a1000000-0000-4000-8000-000000000002',
+  'active',
+  'RLS test account reinstatement'
+);
+
+reset role;
+do $$
+begin
+  if not exists (
+    select 1 from public.audit_logs
+    where action = 'account_role_suspended'
+      and entity_id = 'a1000000-0000-4000-8000-000000000004:rider'
+      and metadata ->> 'reason' = 'RLS test rider suspension'
+  ) then
+    raise exception 'Role suspension did not write its audit log';
+  end if;
+  if not exists (
+    select 1 from public.audit_logs
+    where action = 'account_suspended'
+      and entity_id = 'a1000000-0000-4000-8000-000000000002'
+      and metadata ->> 'reason' = 'RLS test whole-account suspension'
+  ) then
+    raise exception 'Account suspension did not write its audit log';
+  end if;
+end;
+$$;
+
 reset role;
 rollback;
 

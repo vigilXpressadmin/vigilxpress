@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { useToast } from '@/components/ui/toast';
 import { AuthCard, type AuthSubmitData } from '@/components/auth/auth-card';
-import { getPrimaryUserRole, normalizeUserRoles } from '@/lib/auth/roles';
+import { getRoleDestination, normalizeUserRoles } from '@/lib/auth/roles';
 
 function LoginForm() {
   const router = useRouter();
@@ -83,7 +83,7 @@ function LoginForm() {
     setInlineError(null);
     setResendState('idle');
     try {
-      const { data: authData, error } = await supabase.auth.signInWithPassword({ email, password });
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) {
         const normalized = (error.message || '').toLowerCase();
 
@@ -102,35 +102,27 @@ function LoginForm() {
       }
       showToast('Welcome back!', 'success');
 
-      if (next && next !== '/dashboard' && next !== '/customer-profile' && next !== '/rider-dashboard') {
-        router.push(next);
-      } else {
-        // Resolve the user's authoritative role rows.
-        const userId = authData.user?.id;
-        if (userId) {
-          const { data: roleRows } = await supabase
-            .from('user_roles')
-            .select('role')
-            .eq('user_id', userId);
-          const userRole = getPrimaryUserRole(normalizeUserRoles(roleRows || []));
+      const { data: roleNames, error: roleError } = await supabase.rpc('current_user_usable_roles');
+      if (roleError) {
+        setInlineError('We could not verify your account access. Please try again.');
+        return;
+      }
 
-          switch (userRole) {
-            case 'admin':
-              router.push('/admin');
-              break;
-            case 'merchant':
-              router.push('/merchant');
-              break;
-            case 'rider':
-              router.push('/rider');
-              break;
-            default:
-              router.push((next === '/dashboard' || next === '/customer-profile') ? '/account' : '/stores');
-              break;
-          }
-        } else {
-          router.push('/stores');
-        }
+      const roles = normalizeUserRoles(roleNames || []);
+      if (roles.length === 0) {
+        await supabase.auth.signOut();
+        setInlineError('This account has no active roles. Contact support for help.');
+        return;
+      }
+
+      const safeNext = next.startsWith('/') && !next.startsWith('//') &&
+        !['/dashboard', '/customer-profile', '/rider-dashboard'].includes(next)
+        ? next
+        : '';
+      if (roles.length > 1) {
+        router.push(`/continue${safeNext ? `?next=${encodeURIComponent(safeNext)}` : ''}`);
+      } else {
+        router.push(safeNext || getRoleDestination(roles[0]));
       }
       router.refresh();
     } catch (err: unknown) {

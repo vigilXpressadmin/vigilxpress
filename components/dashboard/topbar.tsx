@@ -18,6 +18,7 @@ import {
 import { useToast } from '@/components/ui/toast';
 import { type DashboardRole, getTitleForPath } from '@/lib/dashboard/menu';
 import { useUserSession } from '@/lib/auth/use-user-session';
+import { RoleSwitcher } from '@/components/auth/role-switcher';
 
 interface TopbarProps {
   role: DashboardRole;
@@ -33,7 +34,7 @@ export function DashboardTopbar({
   const pathname = usePathname();
   const router = useRouter();
   const { showToast } = useToast();
-  const { signOut } = useUserSession();
+  const { signOut, user } = useUserSession();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -168,6 +169,10 @@ export function DashboardTopbar({
                 <p className="text-[11px] text-white/50 capitalize">
                   {role} access active
                 </p>
+              </div>
+
+              <div className="px-1 py-2">
+                <RoleSwitcher userId={user?.id} roles={user?.roles || []} activeRole={user?.role} />
               </div>
 
               <Link

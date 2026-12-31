@@ -62,7 +62,7 @@ export default function CustomerOrdersPage() {
           icon={CheckCircle}
           label="Delivered On-Time"
           value="100%"
-          caption="Abeokuta zone delivery"
+          caption="Ogun State delivery"
         />
       </div>
 
@@ -71,7 +71,7 @@ export default function CustomerOrdersPage() {
         subtitle="Customer order history listing parent orders and merchant-specific tracking"
         columns={columns}
         data={[]}
-        emptyMessage="No orders found yet. Browse stores to place your first order in Abeokuta!"
+        emptyMessage="No orders found yet. Browse stores to place your first order."
       />
     </div>
   );

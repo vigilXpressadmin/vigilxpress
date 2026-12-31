@@ -5,14 +5,16 @@ import Link from 'next/link';
 import { Search, MapPin, Store, SlidersHorizontal, X } from 'lucide-react';
 import type { MerchantSummary } from '@/lib/types';
 import { MerchantCard } from '@/components/customer/merchant-card';
+import { SITE } from '@/lib/site';
 
 const CATEGORIES = ['All', 'Food', 'Grocery', 'Drinks'];
-const LOCATIONS = ['All Abeokuta', 'Oke-Ilewo', 'Kuto', 'Ibara', 'Camp / FUNAAB', 'Adigbe'];
+const ALL_AREAS = 'All areas';
+const LOCATIONS = [ALL_AREAS, ...SITE.deliveryAreas];
 
 export function StoresDirectory({ initialMerchants }: { initialMerchants: MerchantSummary[] }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
-  const [selectedLocation, setSelectedLocation] = useState('All Abeokuta');
+  const [selectedLocation, setSelectedLocation] = useState(ALL_AREAS);
 
   const filteredMerchants = useMemo(() => {
     return initialMerchants.filter((merchant) => {
@@ -22,7 +24,7 @@ export function StoresDirectory({ initialMerchants }: { initialMerchants: Mercha
       }
 
       // Location filter
-      if (selectedLocation !== 'All Abeokuta') {
+      if (selectedLocation !== ALL_AREAS) {
         const areaMatch = merchant.area?.toLowerCase().includes(selectedLocation.toLowerCase());
         if (!areaMatch) return false;
       }
@@ -41,12 +43,12 @@ export function StoresDirectory({ initialMerchants }: { initialMerchants: Mercha
     });
   }, [initialMerchants, selectedCategory, selectedLocation, searchQuery]);
 
-  const hasActiveFilters = searchQuery !== '' || selectedCategory !== 'All' || selectedLocation !== 'All Abeokuta';
+  const hasActiveFilters = searchQuery !== '' || selectedCategory !== 'All' || selectedLocation !== ALL_AREAS;
 
   const resetFilters = () => {
     setSearchQuery('');
     setSelectedCategory('All');
-    setSelectedLocation('All Abeokuta');
+    setSelectedLocation(ALL_AREAS);
   };
 
   return (
@@ -152,17 +154,32 @@ export function StoresDirectory({ initialMerchants }: { initialMerchants: Mercha
           <div className="w-14 h-14 rounded-2xl bg-brand-500/10 text-brand-500 grid place-items-center mx-auto mb-4">
             <Store size={28} />
           </div>
-          <h3 className="text-lg font-bold text-ink">No stores match your search</h3>
-          <p className="mt-1 text-sm text-neutral-500">
-            We couldn&apos;t find any merchants matching &quot;{searchQuery}&quot; in {selectedLocation}. Try adjusting your keywords or category.
-          </p>
-          <button
-            type="button"
-            onClick={resetFilters}
-            className="btn-secondary mt-6"
-          >
-            Reset all filters
-          </button>
+          {initialMerchants.length === 0 ? (
+            <>
+              <h3 className="text-lg font-bold text-ink">No kitchens or stores are live in your area yet.</h3>
+              <p className="mt-1 text-sm text-neutral-500">
+                Get notified or partner with us.
+              </p>
+              <div className="mt-6 flex flex-wrap justify-center gap-3">
+                <Link href="/contact" className="btn-secondary">Get notified</Link>
+                <Link href="/register?role=merchant" className="btn-primary">Partner with us</Link>
+              </div>
+            </>
+          ) : (
+            <>
+              <h3 className="text-lg font-bold text-ink">No stores match your search</h3>
+              <p className="mt-1 text-sm text-neutral-500">
+                We couldn&apos;t find any merchants matching &quot;{searchQuery}&quot; in {selectedLocation}. Try adjusting your keywords or category.
+              </p>
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="btn-secondary mt-6"
+              >
+                Reset all filters
+              </button>
+            </>
+          )}
         </div>
       )}
     </div>

@@ -193,7 +193,7 @@ export default function CustomerAccountPage() {
           icon={MapPin}
           label="Saved Delivery Locations"
           value={String(addressCount)}
-          caption="Verified addresses in Abeokuta"
+          caption="Your saved delivery addresses"
         />
       </div>
 

@@ -31,7 +31,7 @@ const RECENT_AUDIT_LOGS: ActivityItem[] = [
     icon: Bike,
     title: 'Rider document verification',
     time: '1h ago',
-    description: 'Driver license and bike inspection submitted for Abeokuta zone.',
+    description: 'Rider identity and vehicle documents submitted for an Ogun State service area.',
     badge: { label: 'Awaiting Verification', variant: 'neutral' },
   },
   {

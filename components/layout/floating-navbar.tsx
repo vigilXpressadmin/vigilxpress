@@ -5,6 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { ChevronDown, ShoppingBag } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { SITE } from "@/lib/site";
 import { useCart } from "@/lib/cart/use-cart";
 import {
   navigationLinks,
@@ -423,7 +424,7 @@ export default function FloatingNavbar() {
           >
             <Image
               src="/assets/logo.png"
-              alt="VigilXpress logo"
+              alt={`${SITE.name} logo`}
               width={32}
               height={32}
               priority

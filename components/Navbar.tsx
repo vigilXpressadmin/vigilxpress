@@ -3,6 +3,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { SITE } from '@/lib/site';
 import {
   Home,
   Info,
@@ -174,7 +175,7 @@ export default function Navbar() {
               href="/"
               className="flex items-center gap-2.5 font-extrabold text-[22px] tracking-tight no-underline"
             >
-              <Image src="/assets/logo.png" alt="VigilXpress logo" width={38} height={38} priority />
+              <Image src="/assets/logo.png" alt={`${SITE.name} logo`} width={38} height={38} priority />
               <span>
                 Vigil<b className="text-brand-500">Xpress</b>
               </span>
