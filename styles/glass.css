@@ -1,0 +1,314 @@
+.vx-glass-surface {
+  color: var(--ink);
+  background-color: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow: 0 12px 32px rgba(23, 23, 23, 0.12);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+}
+
+.dark .vx-glass-surface {
+  color: var(--soft);
+  background-color: rgba(34, 34, 34, 0.94);
+  border-color: rgba(255, 255, 255, 0.2);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36);
+}
+
+.vx-glass-card {
+  border-radius: 1rem;
+}
+
+.vx-glass-card--strong {
+  background-color: rgba(255, 255, 255, 0.97);
+  box-shadow: 0 18px 42px rgba(23, 23, 23, 0.18);
+}
+
+.dark .vx-glass-card--strong {
+  background-color: rgba(34, 34, 34, 0.98);
+}
+
+.vx-glass-card--flat {
+  box-shadow: none;
+}
+
+.vx-glass-card .vx-glass-card {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.vx-glass-button,
+.vx-glass-input,
+.vx-glass-dialog__close {
+  min-height: 44px;
+}
+
+.vx-glass-button {
+  border-radius: 0.75rem;
+  border: 1px solid rgba(23, 23, 23, 0.18);
+  background-color: rgba(255, 255, 255, 0.72);
+  color: var(--ink);
+  transition: background-color 160ms ease, border-color 160ms ease, transform 160ms ease;
+}
+
+.dark .vx-glass-button {
+  border-color: rgba(255, 255, 255, 0.24);
+  background-color: rgba(34, 34, 34, 0.84);
+  color: var(--soft);
+}
+
+.vx-glass-button--primary {
+  background-color: var(--o);
+  border-color: var(--o);
+  color: var(--ink);
+}
+
+.dark .vx-glass-button--primary {
+  background-color: var(--o);
+  border-color: var(--o);
+  color: var(--ink);
+}
+
+.vx-glass-button--secondary {
+  background-color: var(--soft);
+  border-color: var(--line);
+}
+
+.dark .vx-glass-button--secondary {
+  background-color: var(--ink2);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: var(--soft);
+}
+
+.vx-glass-button--ghost {
+  background-color: transparent;
+  border-color: transparent;
+}
+
+.dark .vx-glass-button--ghost {
+  color: var(--soft);
+}
+
+.vx-glass-button--danger {
+  background-color: var(--ink);
+  border-color: var(--ink);
+  color: var(--soft);
+}
+
+.dark .vx-glass-button--danger {
+  background-color: var(--soft);
+  border-color: var(--soft);
+  color: var(--ink);
+}
+
+.vx-glass-button:not(:disabled):hover {
+  background-color: rgba(255, 255, 255, 0.96);
+}
+
+.vx-glass-button--primary:not(:disabled):hover {
+  background-color: var(--o2);
+}
+
+.vx-glass-button--secondary:not(:disabled):hover {
+  background-color: var(--line);
+}
+
+.vx-glass-button--ghost:not(:disabled):hover {
+  background-color: rgba(23, 23, 23, 0.08);
+}
+
+.vx-glass-button--danger:not(:disabled):hover {
+  background-color: var(--ink2);
+}
+
+.dark .vx-glass-button:not(:disabled):hover {
+  background-color: var(--ink2);
+}
+
+.dark .vx-glass-button--primary:not(:disabled):hover {
+  background-color: var(--o2);
+}
+
+.dark .vx-glass-button--secondary:not(:disabled):hover {
+  background-color: rgba(255, 255, 255, 0.16);
+}
+
+.dark .vx-glass-button--ghost:not(:disabled):hover {
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+.dark .vx-glass-button--danger:not(:disabled):hover {
+  background-color: rgba(255, 255, 255, 0.88);
+}
+
+.vx-glass-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.62;
+}
+
+.vx-glass-button:focus-visible,
+.vx-glass-input:focus-visible,
+.vx-glass-dialog__close:focus-visible,
+.vx-glass-dialog__panel:focus-visible {
+  outline: 3px solid var(--o);
+  outline-offset: 3px;
+}
+
+.vx-glass-input {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background-color: rgba(255, 255, 255, 0.9);
+  color: var(--ink);
+}
+
+.dark .vx-glass-input {
+  border-color: rgba(255, 255, 255, 0.28);
+  background-color: rgba(34, 34, 34, 0.94);
+  color: var(--soft);
+}
+
+.vx-glass-input::placeholder {
+  color: var(--mut);
+  opacity: 1;
+}
+
+.dark .vx-glass-input::placeholder {
+  color: var(--soft);
+  opacity: 0.78;
+}
+
+.vx-glass-field__error {
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-color: var(--o);
+  text-underline-offset: 3px;
+}
+
+.dark .vx-glass-field__error {
+  color: var(--soft);
+}
+
+.vx-glass-badge {
+  border: 1px solid var(--line);
+  border-radius: 9999px;
+  background-color: var(--soft);
+  color: var(--ink);
+}
+
+.dark .vx-glass-badge {
+  border-color: rgba(255, 255, 255, 0.26);
+  background-color: var(--ink2);
+  color: var(--soft);
+}
+
+.vx-glass-badge--approved {
+  border-color: var(--ok);
+}
+
+.vx-glass-badge--pending {
+  border-color: var(--warn);
+}
+
+.vx-glass-badge--rejected {
+  border-color: var(--o);
+}
+
+.vx-glass-skeleton {
+  border-radius: 0.5rem;
+  background-color: var(--line);
+}
+
+.dark .vx-glass-skeleton {
+  background-color: rgba(255, 255, 255, 0.2);
+}
+
+.vx-glass-dialog__overlay {
+  position: fixed;
+  z-index: 50;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow-y: auto;
+  padding: 1rem;
+  background-color: rgba(23, 23, 23, 0.56);
+}
+
+.vx-glass-dialog__panel {
+  width: min(100%, 32rem);
+  max-height: min(90vh, 48rem);
+  overflow-y: auto;
+  border-radius: 1rem;
+}
+
+.vx-glass-dialog__close {
+  width: 44px;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background-color: var(--soft);
+  color: var(--ink);
+}
+
+.dark .vx-glass-dialog__close {
+  border-color: rgba(255, 255, 255, 0.28);
+  background-color: var(--ink2);
+  color: var(--soft);
+}
+
+.vx-glass-avatar {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 9999px;
+  background-color: var(--line);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.dark .vx-glass-avatar {
+  background-color: var(--ink2);
+  color: var(--soft);
+}
+
+.vx-glass-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+@media (max-width: 639px) {
+  .vx-glass-surface {
+    backdrop-filter: blur(10px) saturate(140%);
+    -webkit-backdrop-filter: blur(10px) saturate(140%);
+  }
+
+  .vx-glass-dialog__overlay {
+    align-items: end;
+    padding: 0;
+  }
+
+  .vx-glass-dialog__panel {
+    width: 100%;
+    max-height: min(88vh, 48rem);
+    border-radius: 1rem 1rem 0 0;
+    padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
+  }
+}
+
+@supports not (backdrop-filter: blur(1px)) and not (-webkit-backdrop-filter: blur(1px)) {
+  .vx-glass-surface {
+    background-color: var(--soft);
+  }
+
+  .dark .vx-glass-surface {
+    background-color: var(--ink2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vx-glass-button {
+    transition: none;
+  }
+}

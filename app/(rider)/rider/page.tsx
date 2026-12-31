@@ -1,124 +1,119 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { RiderAvailabilityCard } from '@/components/rider/rider-availability-card';
-import { StatCard } from '@/components/dashboard/stat-card';
-import { DashboardChart } from '@/components/dashboard/chart';
-import { getSalesAccountChartOptions } from '@/lib/dashboard/chart-options';
-import { Bike, DollarSign, Award, Clock } from 'lucide-react';
+import { ShieldAlert, Clock3, Bike } from 'lucide-react';
 import { useUserSession } from '@/lib/auth/use-user-session';
-import { useRoleDashboardData } from '@/lib/dashboard/use-role-dashboard-data';
-import { createClient } from '@/lib/supabase/client';
+import { useApplyModal } from '@/lib/partner-applications/apply-modal-context';
+import { SITE } from '@/lib/site';
+import { RiderAvailabilityCard } from '@/components/rider/rider-availability-card';
+import { Skeleton } from '@/components/ui/design-system';
+
+interface RiderAccessState {
+  canGoOnline: boolean;
+  approvalStatus: string | null;
+}
 
 export default function RiderDashboard() {
-  const chartOptions = getSalesAccountChartOptions();
   const { user } = useUserSession();
-  const { data: roleData } = useRoleDashboardData(user);
-
-  const [completedRuns, setCompletedRuns] = useState<number>(0);
-  const [availableJobs, setAvailableJobs] = useState<number>(0);
+  const { openApplyModal } = useApplyModal();
+  const [access, setAccess] = useState<RiderAccessState | null>(null);
+  const [loadingAccess, setLoadingAccess] = useState(true);
 
   useEffect(() => {
-    let isMounted = true;
-    async function loadRiderStats() {
-      if (!user?.id) return;
+    let active = true;
+    async function loadAccess() {
       try {
-        const supabase = createClient();
-        const { data: rider } = await supabase
-          .from('riders')
-          .select('id')
-          .eq('user_id', user.id)
-          .maybeSingle();
-
-        if (rider?.id) {
-          // Completed runs count
-          const { count: compCount } = await supabase
-            .from('delivery_assignments')
-            .select('id', { count: 'exact', head: true })
-            .eq('rider_id', rider.id)
-            .eq('status', 'completed');
-
-          if (compCount !== null && isMounted) {
-            setCompletedRuns(compCount);
-          }
-
-          // Active / Available jobs
-          const { count: jobsCount } = await supabase
-            .from('delivery_assignments')
-            .select('id', { count: 'exact', head: true })
-            .eq('rider_id', rider.id)
-            .in('status', ['offered', 'accepted']);
-
-          if (jobsCount !== null && isMounted) {
-            setAvailableJobs(jobsCount);
-          }
+        const response = await fetch('/api/rider/availability', { cache: 'no-store' });
+        const result = await response.json();
+        if (active && response.ok) {
+          setAccess({
+            canGoOnline: result.canGoOnline === true,
+            approvalStatus: typeof result.approvalStatus === 'string' ? result.approvalStatus : null,
+          });
         }
-      } catch (err) {
-        console.warn('RiderDashboard: error loading metrics', err);
+      } finally {
+        if (active) setLoadingAccess(false);
       }
     }
-
-    loadRiderStats();
+    if (user) void loadAccess();
     return () => {
-      isMounted = false;
+      active = false;
     };
-  }, [user?.id]);
+  }, [user]);
 
-  const earnings = roleData?.formattedBalance ?? '₦0.00';
-  const jobsCountDisplay = String(availableJobs || (roleData?.badgeCount ?? 0));
+  if (!user) {
+    return null;
+  }
+
+  if (loadingAccess) {
+    return (
+      <div className="space-y-4">
+        <Skeleton className="h-9 w-56" />
+        <Skeleton className="h-24 rounded-2xl" />
+      </div>
+    );
+  }
+
+  if (!access?.canGoOnline) {
+    const status = access?.approvalStatus;
+    const isPending = status === 'pending' || status === 'contacted';
+    const isRejected = status === 'rejected';
+    const isSuspendedRole = status === 'approved' && !user.roles.includes('rider');
+    return (
+      <div className="mx-auto max-w-2xl space-y-5">
+        <div className="card space-y-4 p-6 sm:p-8">
+          <div className="flex items-start gap-4">
+            <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-brand-500/10 text-brand-600">
+              <Bike size={22} />
+            </div>
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand-600">Rider access</p>
+              <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-ink">
+                {isPending ? 'Your rider application is in review' : isRejected ? 'Your rider application needs an update' : isSuspendedRole ? 'Rider access is inactive' : 'Apply to deliver'}
+              </h1>
+              <p className="mt-2 text-sm leading-relaxed text-neutral-600">
+                {isPending
+                  ? `Your application is linked to this account and is awaiting review from ${SITE.name}. You can still order as a customer.`
+                  : isRejected
+                    ? 'Your application was not approved. You can submit a new request from this account.'
+                    : isSuspendedRole
+                      ? 'Your customer access is unchanged. Contact support if you believe rider access should be restored.'
+                      : 'Use your customer account to apply. Approval adds rider access without creating another account.'}
+              </p>
+            </div>
+          </div>
+          {(isRejected || (!status && !isSuspendedRole)) && (
+            <button type="button" onClick={() => openApplyModal('rider')} className="min-h-12 w-full rounded-xl bg-brand-500 px-5 py-3 font-bold text-ink hover:bg-brand-400 sm:w-auto">
+              {isRejected ? 'Apply again' : 'Start rider application'}
+            </button>
+          )}
+          <div className="flex items-start gap-3 rounded-xl border border-line bg-soft/60 p-4 text-sm text-neutral-600">
+            <Clock3 size={18} className="mt-0.5 shrink-0 text-brand-500" />
+            <span>{isPending ? 'You will be notified after the application review.' : isSuspendedRole ? 'You can switch to Customer from the account menu and keep ordering.' : 'You can keep ordering as a customer while your rider application is reviewed.'}</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <div>
         <h1 className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">
-          Rider Logistics Console
+          Rider dashboard
         </h1>
         <p className="mt-1 text-sm text-neutral-600">
-          Monitor your active shift, accept dispatch jobs, and track payout balances.
+          Your rider access is active. Manage availability here; dispatch and earnings tools will appear when those workflows are connected.
         </p>
       </div>
 
-      {/* KPI Stats Row */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          icon={Bike}
-          label="Available Jobs"
-          value={jobsCountDisplay}
-          trend={{ value: 'In range', positive: true }}
-          caption="Ready for pickup"
-        />
-        <StatCard
-          icon={DollarSign}
-          label="Available Earnings"
-          value={earnings}
-          caption="Per delivery fees"
-        />
-        <StatCard
-          icon={Clock}
-          label="Completed Runs"
-          value={String(completedRuns)}
-          caption="Total completed trips"
-        />
-        <StatCard
-          icon={Award}
-          label="On-Time Delivery"
-          value="100%"
-          trend={{ value: 'Top Tier', positive: true }}
-          caption="Abeokuta zone rating"
-        />
-      </div>
-
-      {/* Availability Status Card */}
       <RiderAvailabilityCard />
 
-      {/* Rider Performance Chart */}
-      <DashboardChart
-        title="Weekly Deliveries & Payouts"
-        subtitle="Completed trips and earned delivery compensations"
-        options={chartOptions}
-        series={[]}
-        emptyText="No delivery trips recorded yet. Go online to begin receiving jobs."
-      />
+      <div className="card p-6">
+        <p className="text-sm text-neutral-600">
+          No rider job or payout data is available yet. This rider account is active, but the remaining rider workflow is not connected to live platform data.
+        </p>
+      </div>
     </div>
   );
 }

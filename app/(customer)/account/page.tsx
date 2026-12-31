@@ -69,20 +69,30 @@ export default function CustomerAccountPage() {
 
         if (authUser && isMounted) {
           const metaName =
-            (authUser.user_metadata?.full_name as string) ||
-            (authUser.user_metadata?.name as string);
-          if (metaName) {
-            setUserName(metaName);
-          } else {
-            const { data: profile } = await supabase
-              .from('profiles')
-              .select('full_name')
-              .eq('id', authUser.id)
-              .maybeSingle();
+            ((authUser.user_metadata?.full_name as string) ||
+             (authUser.user_metadata?.name as string) ||
+             '').trim();
 
-            if (profile?.full_name && isMounted) {
-              setUserName(profile.full_name);
-            }
+          const { data: profile } = await supabase
+            .from('profiles')
+            .select('full_name')
+            .eq('id', authUser.id)
+            .maybeSingle();
+
+          const profileName = (profile?.full_name as string || '').trim();
+
+          // Consistent precedence rule:
+          // 1. Nonempty profiles.full_name
+          // 2. Auth metadata name fallback
+          // 3. Email prefix fallback or 'Customer'
+          const resolvedName =
+            profileName ||
+            metaName ||
+            authUser.email?.split('@')[0] ||
+            'Customer';
+
+          if (isMounted) {
+            setUserName(resolvedName);
           }
 
           // Fetch real saved addresses count
@@ -183,7 +193,7 @@ export default function CustomerAccountPage() {
           icon={MapPin}
           label="Saved Delivery Locations"
           value={String(addressCount)}
-          caption="Verified addresses in Abeokuta"
+          caption="Your saved delivery addresses"
         />
       </div>
 

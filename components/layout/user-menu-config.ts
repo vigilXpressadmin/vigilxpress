@@ -7,9 +7,11 @@ import {
   Bike,
   Settings,
   LogOut,
+  ShieldCheck,
 } from 'lucide-react';
+import type { UserRole } from '@/lib/auth/roles';
 
-export type UserRole = 'customer' | 'merchant' | 'rider';
+export type { UserRole } from '@/lib/auth/roles';
 
 export interface UserMenuItem {
   label: string;
@@ -139,6 +141,32 @@ export const USER_ROLE_MENUS: Record<UserRole, RoleMenuConfig> = {
     },
   },
 
+  merchant_staff: {
+    role: 'merchant_staff',
+    roleDisplayName: 'Merchant Staff',
+    badgeLabel: 'Merchant Staff',
+    walletHref: '/merchant',
+    dashboardCta: {
+      label: 'Go to Merchant Dashboard',
+      href: '/merchant',
+      description: 'Manage your assigned merchant operations',
+    },
+    menuItems: [
+      { label: 'My Store / Business', icon: Store, href: '/merchant/settings', badgeKey: 'store' },
+      { label: 'Orders', icon: Package, href: '/merchant', badgeKey: 'orders' },
+    ],
+    settingsItem: {
+      label: 'Store Settings',
+      icon: Settings,
+      href: '/merchant/settings',
+    },
+    signOutItem: {
+      label: 'Sign Out',
+      icon: LogOut,
+      destructive: true,
+    },
+  },
+
   // ── RIDER ROLE CONFIG ─────────────────────────────────────────────────────
   rider: {
     role: 'rider',
@@ -184,14 +212,64 @@ export const USER_ROLE_MENUS: Record<UserRole, RoleMenuConfig> = {
       destructive: true,
     },
   },
+
+  admin: {
+    role: 'admin',
+    roleDisplayName: 'Admin',
+    badgeLabel: 'Administrator',
+    walletHref: '/admin',
+    dashboardCta: {
+      label: 'Go to Admin Dashboard',
+      href: '/admin',
+      description: 'Manage platform operations',
+    },
+    menuItems: [
+      { label: 'Admin Profile', icon: CircleUserRound, href: '/admin/profile' },
+      { label: 'Applications', icon: ShieldCheck, href: '/admin/riders' },
+    ],
+    settingsItem: {
+      label: 'Admin Settings',
+      icon: Settings,
+      href: '/admin/profile',
+    },
+    signOutItem: {
+      label: 'Sign Out',
+      icon: LogOut,
+      destructive: true,
+    },
+  },
+
+  support: {
+    role: 'support',
+    roleDisplayName: 'Support',
+    badgeLabel: 'Support Account',
+    walletHref: '/account',
+    dashboardCta: {
+      label: 'Go to Support Account',
+      href: '/account',
+      description: 'View your account',
+    },
+    menuItems: [
+      { label: 'My Profile', icon: CircleUserRound, href: '/account' },
+    ],
+    settingsItem: {
+      label: 'Account Settings',
+      icon: Settings,
+      href: '/account',
+    },
+    signOutItem: {
+      label: 'Sign Out',
+      icon: LogOut,
+      destructive: true,
+    },
+  },
 };
 
 /**
  * Helper to safely extract role menu config with customer fallback
  */
 export function getRoleMenuConfig(role?: string | null): RoleMenuConfig {
-  if (role && (role === 'merchant' || role === 'rider' || role === 'customer')) {
-    return USER_ROLE_MENUS[role];
-  }
-  return USER_ROLE_MENUS.customer;
+  const knownRole = Object.keys(USER_ROLE_MENUS)
+    .find((candidate): candidate is UserRole => candidate === role);
+  return knownRole ? USER_ROLE_MENUS[knownRole] : USER_ROLE_MENUS.customer;
 }

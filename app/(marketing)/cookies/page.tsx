@@ -6,7 +6,7 @@ export const metadata = { title: "Cookies Policy" };
 export default function CookiesPage() {
   return (
     <LegalPage title="Cookies Policy" updated="October 2026"
-      intro="The small files that keep VigilXpress running smoothly.">
+      intro={`The small files that help ${SITE.name} work smoothly.`}>
       <h2>1. What cookies are</h2>
       <p>Cookies are small text files a website stores on your device to remember things between visits. Similar technologies (local storage) are covered by this policy too.</p>
       <h2>2. Cookies we use</h2>

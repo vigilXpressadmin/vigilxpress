@@ -31,7 +31,7 @@ const RECENT_AUDIT_LOGS: ActivityItem[] = [
     icon: Bike,
     title: 'Rider document verification',
     time: '1h ago',
-    description: 'Driver license and bike inspection submitted for Abeokuta zone.',
+    description: 'Rider identity and vehicle documents submitted for an Ogun State service area.',
     badge: { label: 'Awaiting Verification', variant: 'neutral' },
   },
   {
@@ -63,28 +63,26 @@ export default function AdminDashboard() {
         <StatCard
           icon={Store}
           label="Registered Stores"
-          value="1"
-          trend={{ value: 'Active', positive: true }}
-          caption="In Abeokuta cluster"
+          value="0"
+          caption="No live store data connected"
         />
         <StatCard
           icon={Bike}
           label="Active Riders"
-          value="1"
-          trend={{ value: 'Fleet Ready', positive: true }}
-          caption="Verified riders"
+          value="0"
+          caption="No live rider data connected"
         />
         <StatCard
           icon={ShoppingBag}
           label="Today's Orders"
           value="0"
-          caption="Platform total"
+          caption="No live orders recorded yet"
         />
         <StatCard
           icon={DollarSign}
           label="Gross Volume (GMV)"
           value="₦0.00"
-          caption="Settled payments"
+          caption="No settled payments yet"
         />
       </div>
 

@@ -7,6 +7,17 @@ export type SupabaseBrowserClient = ReturnType<typeof createBrowserClient>;
 
 let browserClient: SupabaseBrowserClient | undefined;
 
+const fetchWithHandledNetworkErrors: typeof fetch = async (input, init) => {
+  try {
+    return await fetch(input, init);
+  } catch {
+    return new Response(JSON.stringify({ message: 'Failed to fetch' }), {
+      status: 400,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+};
+
 /**
  * Singleton Supabase browser client to prevent lock collisions,
  * maintain persistent authentication state across re-renders/page refreshes,
@@ -37,6 +48,7 @@ export function createClient(): SupabaseBrowserClient {
 
   if (!browserClient) {
     browserClient = createBrowserClient(creds.url, creds.anonKey, {
+      global: { fetch: fetchWithHandledNetworkErrors },
       auth: {
         persistSession: true,
         autoRefreshToken: true,

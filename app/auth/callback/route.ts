@@ -1,11 +1,13 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { getSupabaseBrowserCredentials } from '@/lib/supabase/env';
+import { getRoleDestination, normalizeUserRoles } from '@/lib/auth/roles';
 
 export async function GET(request: NextRequest) {
   const requestUrl = new URL(request.url);
   const code = requestUrl.searchParams.get('code');
   const nextParam = requestUrl.searchParams.get('next');
+  const intent = requestUrl.searchParams.get('intent');
   const forwardedHost = request.headers.get('x-forwarded-host');
   const isLocalEnv = process.env.NODE_ENV === 'development';
   const origin = isLocalEnv || !forwardedHost ? requestUrl.origin : `https://${forwardedHost}`;
@@ -36,72 +38,41 @@ export async function GET(request: NextRequest) {
     const { data, error } = await supabase.auth.exchangeCodeForSession(code);
 
     if (!error && data?.user) {
-      const user = data.user;
-      let userRole: string = 'customer';
+      const { data: roleNames, error: roleError } = await supabase.rpc('current_user_usable_roles');
+      const { data: profile, error: profileError } = await supabase
+        .from('profiles')
+        .select('id')
+        .eq('id', data.user.id)
+        .maybeSingle();
 
-      // 2. Resolve profile and role
-      try {
-        const { data: roleRow } = await supabase
-          .from('user_roles')
-          .select('role')
-          .eq('user_id', user.id)
-          .maybeSingle();
-
-        if (roleRow?.role) {
-          userRole = roleRow.role;
-        } else {
-          userRole = (user.user_metadata?.role as string) || 'customer';
-
-          const fullName =
-            (user.user_metadata?.full_name as string) ||
-            (user.user_metadata?.name as string) ||
-            user.email?.split('@')[0] ||
-            '';
-
-          await supabase.from('profiles').upsert({
-            id: user.id,
-            full_name: fullName,
-            avatar_path: (user.user_metadata?.avatar_url as string) || null,
-          });
-
-          await supabase.from('user_roles').upsert({
-            user_id: user.id,
-            role: userRole,
-          });
-        }
-      } catch (profileErr) {
-        console.warn('OAuth callback profile resolution non-fatal warning:', profileErr);
+      if (
+        intent === 'login' &&
+        !roleError &&
+        !profileError &&
+        (!roleNames || roleNames.length === 0) &&
+        !profile
+      ) {
+        await supabase.auth.signOut();
+        response.headers.set('Location', new URL('/login?error=no_account', origin).toString());
+        return response;
       }
 
-      // 3. Determine redirect target based on explicit nextParam or resolved role
       const isGenericDashboardRequest =
         !nextParam ||
         nextParam === '/dashboard' ||
         nextParam === '/customer-profile' ||
         nextParam === '/rider-dashboard';
-
-      if (!isGenericDashboardRequest && nextParam.startsWith('/')) {
-        destinationPath = nextParam;
-      } else {
-        switch (userRole) {
-          case 'merchant':
-            destinationPath = '/merchant';
-            break;
-          case 'rider':
-            destinationPath = '/rider';
-            break;
-          case 'admin':
-            destinationPath = '/admin';
-            break;
-          case 'customer':
-          default:
-            destinationPath =
-              nextParam === '/dashboard' || nextParam === '/customer-profile'
-                ? '/account'
-                : '/stores';
-            break;
-        }
+      const safeNext = !isGenericDashboardRequest && nextParam?.startsWith('/') && !nextParam.startsWith('//')
+        ? nextParam
+        : '';
+      if (roleError || profileError) {
+        response.headers.set('Location', new URL('/login?error=role_check_failed', origin).toString());
+        return response;
       }
+      const roles = normalizeUserRoles(roleNames || []);
+      destinationPath = roles.length > 1
+        ? `/continue${safeNext ? `?next=${encodeURIComponent(safeNext)}` : ''}`
+        : safeNext || getRoleDestination(roles[0] || 'customer');
 
       const finalUrl = new URL(destinationPath, origin);
       // Update Location header directly so all session cookies attached to response are preserved

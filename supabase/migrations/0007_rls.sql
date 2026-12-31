@@ -26,9 +26,46 @@ alter table public.notification_outbox enable row level security;
 alter table public.service_areas enable row level security;
 alter table public.delivery_zones enable row level security;
 
-create or replace function public.is_admin() returns boolean language sql stable security definer set search_path=public as $$ select exists (select 1 from public.user_roles ur where ur.user_id = auth.uid() and ur.role = 'admin') $$;
-create or replace function public.is_merchant_owner(merchant_id uuid) returns boolean language sql stable security definer set search_path=public as $$ select exists (select 1 from public.merchants m where m.id = merchant_id and m.owner_id = auth.uid()) or public.is_admin() $$;
-create or replace function public.is_rider_user(rider_id uuid) returns boolean language sql stable security definer set search_path=public as $$ select exists (select 1 from public.riders r where r.id = rider_id and r.user_id = auth.uid()) or public.is_admin() $$;
+create or replace function public.is_admin() returns boolean language sql stable security definer set search_path='' as $$ select exists (select 1 from public.user_roles ur where ur.user_id = (select auth.uid()) and ur.role in ('admin','super_admin')) $$;
+create or replace function public.is_merchant_owner(merchant_id uuid) returns boolean language sql stable security definer set search_path='' as $$ select exists (select 1 from public.merchants m where m.id = merchant_id and m.owner_id = (select auth.uid())) or public.is_admin() $$;
+create or replace function public.is_rider_user(rider_id uuid) returns boolean language sql stable security definer set search_path='' as $$ select exists (select 1 from public.riders r where r.id = rider_id and r.user_id = (select auth.uid())) or public.is_admin() $$;
+
+-- Private helper for checking merchant approval without
+-- being blocked by the merchants table's own RLS policies.
+
+CREATE SCHEMA IF NOT EXISTS private;
+
+CREATE OR REPLACE FUNCTION private.is_merchant_approved(
+    p_merchant_id uuid
+)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT EXISTS (
+        SELECT 1
+        FROM public.merchants AS m
+        WHERE m.id = p_merchant_id
+          AND m.approval_status = 'approved'
+    );
+$$;
+
+REVOKE ALL ON FUNCTION private.is_merchant_approved(uuid)
+FROM PUBLIC;
+
+GRANT USAGE ON SCHEMA private TO anon, authenticated, service_role;
+
+GRANT EXECUTE ON FUNCTION private.is_merchant_approved(uuid)
+TO anon, authenticated, service_role;
+
+revoke all on function public.is_admin() from public, anon;
+revoke all on function public.is_merchant_owner(uuid) from public, anon;
+revoke all on function public.is_rider_user(uuid) from public, anon;
+grant execute on function public.is_admin() to authenticated, service_role;
+grant execute on function public.is_merchant_owner(uuid) to authenticated, service_role;
+grant execute on function public.is_rider_user(uuid) to authenticated, service_role;
 
 create policy profiles_select_own_or_admin on public.profiles for select using (auth.uid() = id or public.is_admin());
 create policy profiles_update_own on public.profiles for update using (auth.uid() = id or public.is_admin());
@@ -36,10 +73,95 @@ create policy roles_select_own_or_admin on public.user_roles for select using (a
 create policy addresses_all_own on public.customer_addresses for all using (auth.uid() = customer_id or public.is_admin()) with check (auth.uid() = customer_id or public.is_admin());
 create policy merchants_owner_read on public.merchants for select using (owner_id = auth.uid() or public.is_admin());
 create policy merchants_owner_update on public.merchants for update using (owner_id = auth.uid() or public.is_admin()) with check (owner_id = auth.uid() or public.is_admin());
-create policy stores_public_approved on public.stores for select using ((is_approved and public.merchants.approval_status = 'approved') or public.is_merchant_owner(merchant_id) or public.is_admin());
-create policy stores_merchant_update on public.stores for update using (public.is_merchant_owner(merchant_id)) with check (public.is_merchant_owner(merchant_id));
-create policy products_public_approved on public.products for select using ((is_approved and is_available and exists (select 1 from public.stores s where s.id = store_id and s.is_approved)) or public.is_merchant_owner((select merchant_id from public.stores s where s.id = store_id)) or public.is_admin());
-create policy products_merchant_manage on public.products for all using (public.is_merchant_owner((select merchant_id from public.stores s where s.id = store_id))) with check (public.is_merchant_owner((select merchant_id from public.stores s where s.id = store_id)));
+-- Public users can see approved stores belonging to approved merchants.
+DROP POLICY IF EXISTS stores_public_approved ON public.stores;
+
+CREATE POLICY stores_public_approved
+ON public.stores
+FOR SELECT
+TO anon, authenticated
+USING (
+    is_approved
+    AND (SELECT private.is_merchant_approved(merchant_id))
+);
+
+-- Merchants and administrators can see their own stores.
+DROP POLICY IF EXISTS stores_merchant_owner_read ON public.stores;
+
+CREATE POLICY stores_merchant_owner_read
+ON public.stores
+FOR SELECT
+TO authenticated
+USING (
+    public.is_merchant_owner(merchant_id)
+);
+
+DROP POLICY IF EXISTS stores_merchant_update ON public.stores;
+
+CREATE POLICY stores_merchant_update
+ON public.stores
+FOR UPDATE
+TO authenticated
+USING (
+    public.is_merchant_owner(merchant_id)
+)
+WITH CHECK (
+    public.is_merchant_owner(merchant_id)
+);
+
+-- Public customers can only see available, approved products
+-- from approved stores belonging to approved merchants.
+
+DROP POLICY IF EXISTS products_public_approved
+ON public.products;
+
+CREATE POLICY products_public_approved
+ON public.products
+FOR SELECT
+TO anon, authenticated
+USING (
+    is_approved
+    AND is_available
+    AND EXISTS (
+        SELECT 1
+        FROM public.stores AS s
+        WHERE s.id = products.store_id
+          AND s.is_approved
+          AND (
+              SELECT private.is_merchant_approved(s.merchant_id)
+          )
+    )
+);
+
+-- Authenticated merchants can manage their own products.
+-- Administrators are also permitted through is_merchant_owner().
+
+DROP POLICY IF EXISTS products_merchant_manage
+ON public.products;
+
+CREATE POLICY products_merchant_manage
+ON public.products
+FOR ALL
+TO authenticated
+USING (
+    public.is_merchant_owner(
+        (
+            SELECT s.merchant_id
+            FROM public.stores AS s
+            WHERE s.id = products.store_id
+        )
+    )
+)
+WITH CHECK (
+    public.is_merchant_owner(
+        (
+            SELECT s.merchant_id
+            FROM public.stores AS s
+            WHERE s.id = products.store_id
+        )
+    )
+);
+
 create policy categories_public_read on public.categories for select using (true);
 create policy order_groups_customer_read on public.order_groups for select using (customer_id = auth.uid() or public.is_admin());
 create policy orders_customer_read on public.orders for select using (exists (select 1 from public.order_groups g where g.id = order_group_id and g.customer_id = auth.uid()) or public.is_merchant_owner(merchant_id) or public.is_admin());

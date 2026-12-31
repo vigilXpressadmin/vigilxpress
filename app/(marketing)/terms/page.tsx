@@ -1,62 +1,54 @@
-import LegalPage from "@/components/LegalPage";
-import { SITE } from "@/lib/site";
+import LegalPage from '@/components/LegalPage';
+import { SITE } from '@/lib/site';
 
-export const metadata = { title: "Terms of Service" };
+export const metadata = { title: 'Terms of Service' };
 
 export default function TermsPage() {
   return (
-    <LegalPage title="Terms of Service" updated="October 2026"
-      intro="The rules for using the VigilXpress marketplace — customers, kitchens and riders.">
-      <h2>1. Who we are</h2>
-      <p>VigilXpress operates an online food ordering and delivery marketplace in Abeokuta, Ogun State, Nigeria. We connect customers with independent restaurants and verified delivery riders. VigilXpress is a marketplace: restaurants prepare the food, riders deliver it, and we provide the platform, payments infrastructure and order tracking.</p>
+    <LegalPage
+      title="Terms of Service"
+      updated="October 2026"
+      intro={`These terms apply when you use ${SITE.name} in Ogun State, Nigeria.`}
+    >
+      <h2>1. The marketplace</h2>
+      <p>{SITE.name} connects customers with independent restaurants, kitchens and stores, and coordinates orders with independent delivery riders. Merchants prepare and sell their own goods; riders handle delivery; we provide the ordering, payment and tracking platform. Coverage is limited to the locations shown on our site and may change.</p>
 
       <h2>2. Accounts</h2>
-      <p>You must provide accurate information when creating an account and keep it up to date. You are responsible for everything that happens under your account. One person per account — do not share login details. We may suspend accounts involved in fraud, abuse or repeated violations of these terms.</p>
+      <p>Provide accurate account and delivery information and keep it current. You are responsible for activity under your account and must protect your sign-in details. Do not impersonate another person or use another person&apos;s payment method without permission. We may restrict accounts for fraud, abuse or serious breaches of these terms.</p>
 
-      <h2>3. Orders and pricing</h2>
+      <h2>3. Orders and prices</h2>
       <ul>
-        <li>Menus, prices and availability are set by each restaurant and may change without notice.</li>
-        <li>Your order is confirmed only after payment is verified by our servers.</li>
-        <li>Delivery and service fees are displayed on the checkout screen before you pay. The total shown at checkout is the total you pay.</li>
-        <li>A restaurant may decline an order (for example, an item sold out). You will be notified immediately and any charge reversed per our Refunds policy.</li>
+        <li>Merchants set their own product descriptions, prices and availability, which may change.</li>
+        <li>An order is confirmed only after our server verifies payment.</li>
+        <li>Delivery and service fees are displayed before payment; the checkout total is the amount due.</li>
+        <li>A merchant may reject an order if it cannot be fulfilled. We will notify you and handle any refund under our <a href="/refunds" className="text-brand-600 underline">Refunds policy</a>.</li>
       </ul>
 
-      <h2>4. Payments (Paystack)</h2>
-      <ul>
-        <li>All card and bank payments are processed by Paystack (a licensed payment processor). We never see or store your full card details.</li>
-        <li>Completing a Paystack transaction authorizes the charge for your order total.</li>
-        <li>If a payment is debited but not confirmed, it is automatically reversed by Paystack or refunded by us — see our Refunds policy.</li>
-        <li>Paystack&apos;s own terms and privacy policy also apply to the payment step.</li>
-      </ul>
+      <h2>4. Payments</h2>
+      <p>Payments are processed by Paystack under its own terms. We do not store your full card details. A successful transaction authorizes payment of the amount shown at checkout. If a debit is not confirmed or an order is cancelled, the refund process and timing are explained in our Refunds policy.</p>
 
       <h2>5. Delivery and handover</h2>
       <ul>
-        <li>Delivery times shown are estimates, not guarantees — traffic, weather and kitchen volume all play a part.</li>
-        <li>Every order is completed with a delivery PIN. Share your PIN only when the food is physically in your hands.</li>
-        <li>Once your PIN is entered, the order is complete and handover is confirmed. Report any problem before or at handover where possible.</li>
-        <li>Riders do not carry cash and cannot accept payment at the door except through approved digital methods.</li>
+        <li>Delivery estimates can change due to traffic, weather, merchant preparation and other conditions.</li>
+        <li>Keep your delivery PIN private and share it only at handover, once you have received your order.</li>
+        <li>Do not mark an order complete or share the PIN before the goods are handed to you.</li>
+        <li>Riders may not collect cash for orders. Use only payment methods presented by the platform.</li>
       </ul>
 
-      <h2>6. Cancellations and refunds</h2>
-      <p>Please see our <a href="/refunds" className="text-brand-600 underline">Refunds policy</a> for what can be refunded, timelines and how to request one.</p>
+      <h2>6. Merchant and rider partners</h2>
+      <p>Restaurants, kitchens, other stores, merchants and riders are independent partners, not employees or agents of {SITE.name}. Merchants are responsible for their products, food safety, pricing and fulfilment. Riders are responsible for lawful and safe delivery and their required licences and equipment. Partner onboarding, identity checks and additional obligations are described in the <a href="/merchant-terms" className="text-brand-600 underline">Merchant Partner Terms</a> and <a href="/rider-terms" className="text-brand-600 underline">Rider Partner Terms</a>.</p>
 
-      <h2>7. Restaurants and riders</h2>
-      <p>Restaurants and riders are independent partners, not employees of VigilXpress. We verify identity and documents before onboarding and monitor quality through ratings, but each restaurant remains responsible for the food it prepares and each rider for safe, timely delivery. Partner terms are agreed separately during onboarding.</p>
+      <h2>7. Cancellations and acceptable use</h2>
+      <p>Please see the Refunds policy for cancellation and refund requests. You must not place fraudulent orders, interfere with payments or tracking, harass customers or partners, submit fake reviews, or use the service in violation of law.</p>
 
-      <h2>8. Acceptable use</h2>
-      <p>You agree not to misuse the platform: no fraudulent orders or payments, no harassment of riders or restaurant staff, no fake reviews, no attempts to bypass the platform to avoid fees, and no use of another person&apos;s account or payment method.</p>
+      <h2>8. Intellectual property and liability</h2>
+      <p>{SITE.name} owns its platform and brand. Merchants retain rights to their names, menus and images. To the extent allowed by Nigerian law, we are not liable for indirect losses arising from use of the platform. These terms do not limit liability that cannot legally be excluded or your statutory consumer rights.</p>
 
-      <h2>9. Intellectual property</h2>
-      <p>The VigilXpress name, logo, design and software belong to us. Restaurant names, menus and images belong to the respective restaurants and are used with permission.</p>
+      <h2>9. Changes and governing law</h2>
+      <p>We may update these terms as the service changes. Updated terms will appear on this page. Nigerian law applies, and the courts with jurisdiction in Ogun State will hear disputes where applicable law permits.</p>
 
-      <h2>10. Liability</h2>
-      <p>We work hard to keep every order on track, but the platform is provided &quot;as is&quot;. To the extent permitted by Nigerian law, VigilXpress is not liable for indirect losses. Nothing in these terms limits liability that cannot be limited by law, and nothing affects your statutory consumer rights.</p>
-
-      <h2>11. Changes to these terms</h2>
-      <p>We may update these terms as the service grows. The version on this page always applies. Continued use after an update means you accept it.</p>
-
-      <h2>12. Governing law and contact</h2>
-      <p>These terms are governed by the laws of the Federal Republic of Nigeria. Questions? Email <a href={`mailto:${SITE.email}`} className="text-brand-600 underline">{SITE.email}</a> or message us on WhatsApp.</p>
+      <h2>10. Contact</h2>
+      <p>For questions, email <a href={`mailto:${SITE.email}`} className="text-brand-600 underline">{SITE.email}</a>.</p>
     </LegalPage>
   );
 }

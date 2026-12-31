@@ -11,6 +11,6 @@ let found = [];
 for (const file of all) { const text = fs.readFileSync(file, 'utf8'); for (const pattern of secretPatterns) if (pattern.test(text)) found.push(path.relative(root, file)); }
 if (found.length) { console.error('Possible secrets committed:', [...new Set(found)]); process.exit(1); }
 const migrations = fs.readdirSync(path.join(root, 'supabase/migrations')).filter((f) => f.endsWith('.sql')).map((f) => fs.readFileSync(path.join(root, 'supabase/migrations', f), 'utf8')).join('\n');
-const checks = [/enable row level security/g, /amount_kobo integer/g, /idempotency_key text not null unique/g, /check \(price_kobo >= 0\)/g];
+const checks = [/enable row level security/g, /amount_kobo integer/g, /idempotency_key text not null unique/g, /check \(price_kobo >= 0\)/gi];
 for (const check of checks) if (!check.test(migrations)) { console.error('Migration check failed:', check); process.exit(1); }
 console.log(`VIGILXpress validation passed: ${required.length} required files, ${all.length} files scanned.`);

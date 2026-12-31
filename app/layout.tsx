@@ -4,6 +4,10 @@ import "./globals.css";
 import { SITE } from "@/lib/site";
 import { ToastProvider } from "@/components/ui/toast";
 import { AuthProvider } from "@/lib/auth/auth-provider";
+import { ApplyModalProvider } from "@/components/apply/apply-modal-provider";
+import { cn } from "@/lib/utils";
+import { InstallExperience } from "@/components/pwa/install-experience";
+import "../styles/glass.css";
 
 const jakarta = Plus_Jakarta_Sans({
   subsets: ["latin"], weight: ["400", "500", "700", "800"], variable: "--font-jakarta",
@@ -12,16 +16,18 @@ const jakarta = Plus_Jakarta_Sans({
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#171717",
+  themeColor: "#ff6b1a",
 };
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE.url),
+  manifest: "/manifest.webmanifest",
+  appleWebApp: { capable: true, title: SITE.name, statusBarStyle: "default" },
   title: {
-    default: "VigiXpress | Food, Grocery & Everyday Essentials in Ogun State",
+    default: `${SITE.name} | Food, Grocery & Everyday Essentials in Ogun State`,
     template: `%s | ${SITE.name}`,
   },
-  description: "Discover food, groceries and everyday essentials with VigiXpress in Ogun State. Contact us to confirm delivery availability in your community.",
+  description: `Discover food, groceries and everyday essentials with ${SITE.name} in Ogun State. Contact us to confirm delivery availability in your community.`,
   robots: {
     index: true,
     follow: true,
@@ -35,16 +41,16 @@ export const metadata: Metadata = {
   },
   openGraph: {
     siteName: SITE.name,
-    title: "VigiXpress | Food, Grocery & Everyday Essentials in Ogun State",
-    description: "Discover food, groceries and everyday essentials with VigiXpress in Ogun State. Contact us to confirm delivery availability in your community.",
-    images: [{ url: "/assets/og.png", width: 1200, height: 630, alt: "VigiXpress - Delivery in Ogun State" }],
+    title: `${SITE.name} | Food, Grocery & Everyday Essentials in Ogun State`,
+    description: `Discover food, groceries and everyday essentials with ${SITE.name} in Ogun State. Contact us to confirm delivery availability in your community.`,
+    images: [{ url: "/assets/og.png", width: 1200, height: 630, alt: `${SITE.name} - Delivery in Ogun State` }],
     locale: "en_NG",
     type: "website",
   },
   twitter: {
     card: "summary_large_image",
-    title: "VigiXpress | Food, Grocery & Everyday Essentials in Ogun State",
-    description: "Discover food, groceries and everyday essentials with VigiXpress in Ogun State. Contact us to confirm delivery availability in your community.",
+    title: `${SITE.name} | Food, Grocery & Everyday Essentials in Ogun State`,
+    description: `Discover food, groceries and everyday essentials with ${SITE.name} in Ogun State. Contact us to confirm delivery availability in your community.`,
     images: ["/assets/og.png"],
   },
   icons: {
@@ -64,7 +70,7 @@ const jsonLd = {
       "@type": "Organization",
       "@id": `${SITE.url}/#org`,
       name: SITE.name,
-      alternateName: "VigilXpress",
+      alternateName: SITE.name,
       url: SITE.url,
       logo: `${SITE.url}/assets/logo.png`,
       sameAs: [SITE.instagram, SITE.facebook, SITE.x].filter(Boolean),
@@ -81,12 +87,15 @@ const jsonLd = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en-NG" className={jakarta.variable}>
+    <html lang="en-NG" className={cn("font-sans", jakarta.variable)}>
       <body className="font-sans">
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
         <ToastProvider>
           <AuthProvider>
-            {children}
+            <ApplyModalProvider>
+              {children}
+              <InstallExperience appName={SITE.name} workerUrl="/sw.js" />
+            </ApplyModalProvider>
           </AuthProvider>
         </ToastProvider>
       </body>

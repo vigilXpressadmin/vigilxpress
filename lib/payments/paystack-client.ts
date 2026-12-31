@@ -38,22 +38,33 @@ export function loadPaystackInline(): Promise<void> {
     if (typeof window === 'undefined') return resolve();
     if (window.PaystackPop) return resolve();
 
-    const existingScript = document.getElementById('paystack-inline-js');
-    if (existingScript) {
-      existingScript.addEventListener('load', () => resolve());
-      existingScript.addEventListener('error', () =>
-        reject(new Error('Unable to load Paystack Inline script'))
-      );
-      return;
+    const existingScript = document.querySelector<HTMLScriptElement>('#paystack-inline-js');
+    const script = existingScript || document.createElement('script');
+    if (!existingScript) {
+      script.id = 'paystack-inline-js';
+      script.src = 'https://js.paystack.co/v1/inline.js';
+      script.async = true;
     }
 
-    const script = document.createElement('script');
-    script.id = 'paystack-inline-js';
-    script.src = 'https://js.paystack.co/v1/inline.js';
-    script.async = true;
-    script.onload = () => resolve();
-    script.onerror = () => reject(new Error('Unable to load Paystack Inline script'));
-    document.body.appendChild(script);
+    let timeoutId: number;
+    const finish = (error?: Error) => {
+      window.clearTimeout(timeoutId);
+      script.removeEventListener('load', handleLoad);
+      script.removeEventListener('error', handleError);
+      if (error) reject(error);
+      else resolve();
+    };
+    const handleLoad = () => finish();
+    const handleError = () => finish(new Error('Unable to load Paystack Inline script'));
+
+    script.addEventListener('load', handleLoad, { once: true });
+    script.addEventListener('error', handleError, { once: true });
+    timeoutId = window.setTimeout(
+      () => finish(new Error('Timed out loading Paystack Inline script')),
+      10_000
+    );
+
+    if (!existingScript) document.body.appendChild(script);
   });
 }
 
@@ -62,11 +73,10 @@ export function loadPaystackInline(): Promise<void> {
  * Supports both access_code (server-initialized) and inline parameters.
  */
 export async function triggerPaystackPayment(options: PaystackTriggerOptions): Promise<void> {
-  await loadPaystackInline();
+  const publicKey = process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY;
+  if (!publicKey) throw new Error('Paystack public key is not configured');
 
-  const publicKey =
-    process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY ||
-    'pk_test_7ef16ce64abad4df1942344e156961085fab7013';
+  await loadPaystackInline();
 
   if (!window.PaystackPop) {
     throw new Error('Paystack Inline script failed to initialize');

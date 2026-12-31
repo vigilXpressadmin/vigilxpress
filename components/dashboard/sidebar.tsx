@@ -17,6 +17,7 @@ import {
   type DashboardMenuItem,
   ROLE_MENUS,
 } from '@/lib/dashboard/menu';
+import { SITE } from '@/lib/site';
 
 interface SidebarProps {
   role: DashboardRole;
@@ -24,6 +25,7 @@ interface SidebarProps {
   onToggleCollapse: () => void;
   mobileOpen: boolean;
   onCloseMobile: () => void;
+  hideMerchantEarnings?: boolean;
 }
 
 function NavItem({
@@ -154,8 +156,11 @@ export function DashboardSidebar({
   onToggleCollapse,
   mobileOpen,
   onCloseMobile,
+  hideMerchantEarnings = false,
 }: SidebarProps) {
-  const menuItems = ROLE_MENUS[role] || [];
+  const menuItems = (ROLE_MENUS[role] || []).filter(
+    (item) => !(hideMerchantEarnings && item.id === 'merchant-wallet')
+  );
 
   const roleLabels: Record<DashboardRole, string> = {
     merchant: 'Merchant Console',
@@ -178,7 +183,7 @@ export function DashboardSidebar({
         >
           <Image
             src="/assets/logo.png"
-            alt="VigilXpress"
+            alt={SITE.name}
             width={32}
             height={32}
             priority
@@ -186,7 +191,7 @@ export function DashboardSidebar({
           />
           {!collapsed && (
             <span className="truncate">
-              Vigil<b className="text-brand-500">Xpress</b>
+              {SITE.name}
             </span>
           )}
         </Link>

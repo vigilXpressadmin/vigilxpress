@@ -1,15 +1,24 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ShieldCheck, MapPin, CreditCard, ArrowLeft, CheckCircle2 } from 'lucide-react';
+import {
+  ShieldCheck,
+  MapPin,
+  CreditCard,
+  ArrowLeft,
+  CheckCircle2,
+  AlertTriangle,
+} from 'lucide-react';
 import { useCart } from '@/lib/cart/use-cart';
 import { formatKobo } from '@/lib/shared/money';
 import { createClient } from '@/lib/supabase/client';
 import { PaystackCheckoutButton } from '@/components/payments/paystack-checkout-button';
 import { useToast } from '@/components/ui/toast';
 import { LiquidWaveSpinner } from '@/components/ui/spinner-10';
+import { GlassButton } from '@/components/ui/glass';
+import { SITE } from '@/lib/site';
 
 export default function CheckoutPage() {
   const router = useRouter();
@@ -20,6 +29,9 @@ export default function CheckoutPage() {
     serviceFeeKobo,
     totalKobo,
     merchantGroups,
+    pricingLoading,
+    pricingError,
+    retryPricing,
     clear,
   } = useCart();
 
@@ -28,8 +40,8 @@ export default function CheckoutPage() {
   const [address, setAddress] = useState({
     label: 'Home',
     line1: '',
-    area: 'Oke-Ilewo',
-    city: 'Abeokuta',
+    area: '',
+    city: '',
     instructions: '',
   });
 
@@ -38,7 +50,11 @@ export default function CheckoutPage() {
   const [orderGroupId, setOrderGroupId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState('');
+  const [submissionError, setSubmissionError] = useState<
+    'timeout' | 'signin' | 'gateway' | null
+  >(null);
   const [paymentSuccess, setPaymentSuccess] = useState(false);
+  const submissionInFlight = useRef(false);
 
   // Auth guard: redirect unauthenticated users to /login with return URL
   useEffect(() => {
@@ -90,8 +106,8 @@ export default function CheckoutPage() {
           setAddress({
             label: def.label || 'Home',
             line1: def.line1 || '',
-            area: def.area || 'Oke-Ilewo',
-            city: def.city || 'Abeokuta',
+            area: def.area || '',
+            city: def.city || '',
             instructions: def.instructions || '',
           });
         }
@@ -117,30 +133,52 @@ export default function CheckoutPage() {
   const [reference, setReference] = useState<string | null>(null);
 
   async function handleCreateOrder() {
+    if (submissionInFlight.current) return;
+
     if (!address.line1.trim()) {
       showToast('Please enter your street address for delivery', 'error');
       return;
     }
     if (!address.area.trim()) {
-      showToast('Please specify your area / neighborhood in Abeokuta', 'error');
+      showToast('Please enter your area or neighbourhood.', 'error');
+      return;
+    }
+    if (!SITE.deliveryAreas.includes(address.city as (typeof SITE.deliveryAreas)[number])) {
+      showToast(`Choose a current ${SITE.name} delivery area.`, 'error');
       return;
     }
 
+    submissionInFlight.current = true;
     setSubmitting(true);
-    setMessage('Connecting to secure order gateway…');
+    setMessage('');
+    setSubmissionError(null);
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 15_000);
+    let phase: 'auth' | 'gateway' = 'auth';
 
     try {
       const supabase = createClient();
+      const authResult = await Promise.race([
+        supabase.auth.getUser(),
+        new Promise<never>((_, reject) => {
+          controller.signal.addEventListener(
+            'abort',
+            () => reject(new DOMException('Checkout timed out', 'TimeoutError')),
+            { once: true }
+          );
+        }),
+      ]);
       const {
         data: { user: currentUser },
-      } = await supabase.auth.getUser();
+        error: authError,
+      } = authResult;
 
-      if (!currentUser?.email) {
-        // Session expired or missing — bounce back to login
-        router.replace('/login?next=' + encodeURIComponent('/checkout'));
+      if (authError || !currentUser?.email) {
+        setSubmissionError('signin');
         return;
       }
 
+      phase = 'gateway';
       const userEmail = currentUser.email;
 
       const res = await fetch('/api/payments/initialize', {
@@ -157,14 +195,15 @@ export default function CheckoutPage() {
           })),
           email: userEmail,
         }),
+        signal: controller.signal,
       });
 
       const data = await res.json();
 
       if (!res.ok || !data.success || !data.orderGroupId) {
-        const errorMsg = data.error || 'Unable to initialize payment gateway';
-        setMessage(errorMsg);
-        showToast(errorMsg, 'error');
+        setSubmissionError(
+          res.status === 504 || data.error === 'payment_gateway_timeout' ? 'timeout' : 'gateway'
+        );
         return;
       }
 
@@ -174,10 +213,16 @@ export default function CheckoutPage() {
       setMessage('Order initialized. Click below to pay securely with Paystack.');
       showToast('Order created! Please complete payment below.', 'success');
     } catch (err: unknown) {
-      const errorMsg = err instanceof Error ? err.message : 'Error processing checkout';
-      setMessage(errorMsg);
-      showToast(errorMsg, 'error');
+      if (controller.signal.aborted || (err instanceof Error && err.name === 'TimeoutError')) {
+        setSubmissionError('timeout');
+      } else if (phase === 'auth') {
+        setSubmissionError('signin');
+      } else {
+        setSubmissionError('gateway');
+      }
     } finally {
+      window.clearTimeout(timeoutId);
+      submissionInFlight.current = false;
       setSubmitting(false);
     }
   }
@@ -218,7 +263,7 @@ export default function CheckoutPage() {
   }
 
   return (
-    <div className="container-x pt-28 pb-20">
+    <div className="container-x px-4 pt-28 pb-20 sm:px-5">
       <div className="mb-6">
         <Link
           href="/cart"
@@ -253,7 +298,7 @@ export default function CheckoutPage() {
             <section className="card p-6 shadow-sm border border-line bg-white">
               <div className="flex items-center gap-2 mb-4 pb-3 border-b border-line/60">
                 <MapPin size={18} className="text-brand-500" />
-                <h2 className="font-extrabold text-lg text-ink">Delivery Address in Abeokuta</h2>
+                <h2 className="font-extrabold text-lg text-ink">Delivery Address</h2>
               </div>
 
 
@@ -277,7 +322,7 @@ export default function CheckoutPage() {
                   </label>
                   <input
                     className="input text-sm"
-                    placeholder="e.g. Oke-Ilewo, Kuto, Camp"
+                    placeholder="Enter your area"
                     value={address.area}
                     onChange={(e) => setAddress({ ...address, area: e.target.value })}
                   />
@@ -297,11 +342,15 @@ export default function CheckoutPage() {
 
                 <div>
                   <label className="block text-xs font-bold text-neutral-600 mb-1">City</label>
-                  <input
-                    className="input text-sm bg-neutral-100 font-semibold"
+                  <select
+                    className="input text-sm"
                     value={address.city}
-                    readOnly
-                  />
+                    onChange={(e) => setAddress({ ...address, city: e.target.value })}
+                    required
+                  >
+                    <option value="">Choose a town</option>
+                    {SITE.deliveryAreas.map((town) => <option key={town} value={town}>{town}</option>)}
+                  </select>
                 </div>
 
                 <div className="sm:col-span-2">
@@ -323,13 +372,13 @@ export default function CheckoutPage() {
             <div className="p-4 rounded-2xl bg-soft border border-line flex items-center gap-3 text-xs text-neutral-600">
               <ShieldCheck size={20} className="text-brand-500 shrink-0" />
               <span>
-                <strong>Vigil PIN Protection:</strong> You will receive a unique 4-digit PIN on confirmation. Riders do not carry cash; payment is 100% digital and escrowed until PIN verification.
+                <strong>Secure PIN handover:</strong> You will receive a unique 4-digit PIN on confirmation. Riders do not carry cash; payment is digital and delivery is confirmed with your PIN.
               </span>
             </div>
           </div>
 
           {/* Right Column: Order Summary & Paystack Action */}
-          <aside className="card h-fit p-6 shadow-md border border-line bg-white space-y-5">
+          <aside className="card h-fit p-4 shadow-md border border-line bg-white space-y-5 sm:p-6">
             <div className="flex items-center gap-2 pb-3 border-b border-line">
               <CreditCard size={18} className="text-brand-500" />
               <h3 className="font-extrabold text-lg text-ink">Order Items</h3>
@@ -365,31 +414,80 @@ export default function CheckoutPage() {
               </div>
               <div className="flex justify-between">
                 <span>Estimated Delivery Fee</span>
-                <strong className="text-ink">{formatKobo(estimatedDeliveryFeeKobo)}</strong>
+                <strong className="text-right text-ink">
+                  {pricingLoading ? 'Loading…' : pricingError ? 'Fees are shown at checkout' : formatKobo(estimatedDeliveryFeeKobo)}
+                </strong>
               </div>
               <div className="flex justify-between">
                 <span>Platform Service Fee</span>
-                <strong className="text-ink">{formatKobo(serviceFeeKobo)}</strong>
+                <strong className="text-right text-ink">
+                  {pricingLoading ? 'Loading…' : pricingError ? 'Fees are shown at checkout' : formatKobo(serviceFeeKobo)}
+                </strong>
               </div>
+              {pricingError && (
+                <div role="alert" className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+                  <p>Checkout is paused until current fees can be loaded. {pricingError}</p>
+                  <GlassButton
+                    variant="ghost"
+                    className="min-h-[44px] w-full"
+                    disabled={pricingLoading}
+                    onClick={retryPricing}
+                  >
+                    Retry
+                  </GlassButton>
+                </div>
+              )}
               <div className="flex justify-between items-baseline text-base font-black text-ink pt-2 border-t border-line/60">
                 <span>Total to Pay</span>
-                <span className="text-xl text-brand-600">{formatKobo(totalKobo)}</span>
+                <span className="text-right text-xl text-brand-600">
+                  {pricingLoading ? 'Loading…' : pricingError ? 'Fees are shown at checkout' : formatKobo(totalKobo)}
+                </span>
               </div>
             </div>
 
             {/* Payment Trigger Buttons */}
             <div>
+              {submissionError && (
+                <div
+                  role="alert"
+                  aria-live="assertive"
+                  className="mb-3 rounded-xl border border-line bg-warn/10 p-3 font-sans text-sm leading-5 text-ink"
+                >
+                  <div className="flex items-start gap-2">
+                    <AlertTriangle
+                      size={16}
+                      className="mt-0.5 shrink-0 text-amber-900"
+                      aria-hidden="true"
+                    />
+                    <p>
+                      {submissionError === 'timeout'
+                        ? 'Payment is taking longer than expected. Your cart is safe. Please try again.'
+                        : submissionError === 'signin'
+                          ? 'We could not confirm your sign-in. Refresh the page and try again.'
+                          : 'We could not reach the payment gateway. Please try again in a moment.'}
+                    </p>
+                  </div>
+                  <GlassButton
+                    variant="ghost"
+                    className="mt-2 min-h-[44px] w-full"
+                    disabled={submitting || pricingLoading || Boolean(pricingError)}
+                    onClick={handleCreateOrder}
+                  >
+                    Try again
+                  </GlassButton>
+                </div>
+              )}
               {!orderGroupId ? (
                 <button
                   type="button"
                   onClick={handleCreateOrder}
-                  disabled={submitting || !items.length}
+                  disabled={submitting || !items.length || pricingLoading || Boolean(pricingError)}
                   className="btn-primary w-full py-3.5 shadow-md shadow-brand-500/20 disabled:opacity-50"
                 >
                   {submitting ? (
                     <span className="inline-flex items-center justify-center gap-2">
                       <LiquidWaveSpinner size="sm" hideText />
-                      <span>Initializing Paystack…</span>
+                      <span>Starting secure payment...</span>
                     </span>
                   ) : (
                     <span>Proceed to Paystack Payment</span>

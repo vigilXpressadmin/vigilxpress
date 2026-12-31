@@ -7,7 +7,7 @@ import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu';
 import * as AvatarPrimitive from '@radix-ui/react-avatar';
 import { ArrowRight, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { createClient } from '@/lib/supabase/client';
+import { useUserSession } from '@/lib/auth/use-user-session';
 import { useToast } from '@/components/ui/toast';
 import {
   type UserRole,
@@ -20,12 +20,17 @@ import {
 } from '@/lib/dashboard/use-role-dashboard-data';
 import { WalletBalanceCard } from './wallet-balance-card';
 import { MenuBadge } from './menu-badge';
+import { RoleSwitcher } from '@/components/auth/role-switcher';
 
 export interface UserProfileData {
   id?: string;
   name: string;
   email: string;
-  role: UserRole;
+  role: UserRole | null;
+  roles: UserRole[];
+  rolesResolved?: boolean;
+  requestedRole: UserRole;
+  approvalStatus: 'active' | 'pending' | 'approved' | 'rejected';
   avatarUrl?: string;
   online?: boolean;
 }
@@ -35,7 +40,7 @@ interface UserProfileMenuProps {
    * User profile data passed from live session or auth provider.
    */
   user: UserProfileData;
-  onSignOut?: () => void;
+  onSignOut?: () => void | Promise<boolean | void>;
   className?: string;
 }
 
@@ -59,8 +64,11 @@ export function UserProfileMenu({
   const pathname = usePathname();
   const router = useRouter();
   const { showToast } = useToast();
+  const { signOut: sharedSignOut } = useUserSession();
+  const [isSigningOut, setIsSigningOut] = React.useState(false);
 
   const role = user.role || 'customer';
+  const hasResolvedRole = user.rolesResolved !== false && user.roles.length > 0;
   const menuConfig = getRoleMenuConfig(role);
 
   // Live wallet and menu badge data from the shared role dashboard hook
@@ -69,7 +77,7 @@ export function UserProfileMenu({
     loading: dashboardLoading,
     error: dashboardError,
     refetch,
-  } = useRoleDashboardData(user);
+  } = useRoleDashboardData(user, { enabled: hasResolvedRole });
 
   // Compute initials fallback: first letter of first + last name, uppercase
   const initials = React.useMemo(() => {
@@ -84,34 +92,102 @@ export function UserProfileMenu({
   }, [user.name, role]);
 
   const handleSignOut = async () => {
+    if (isSigningOut) return;
+    setIsSigningOut(true);
     try {
       if (onSignOut) {
-        onSignOut();
-        return;
+        await onSignOut();
+      } else {
+        await sharedSignOut();
       }
-      const supabase = createClient();
-      const { error } = await supabase.auth.signOut();
-      if (error) {
-        showToast(error.message, 'error');
-        return;
-      }
-      invalidateRoleDashboardData(user.id);
-      showToast('Signed out successfully', 'info');
-      router.push('/login');
-      router.refresh();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Error signing out';
       showToast(msg, 'error');
+    } finally {
+      setIsSigningOut(false);
     }
   };
 
+  if (!hasResolvedRole) {
+    return (
+      <DropdownMenuPrimitive.Root>
+        <DropdownMenuPrimitive.Trigger asChild>
+          <button
+            type="button"
+            aria-label="Open user menu"
+            className={cn(
+              'group relative flex items-center justify-center min-w-[44px] min-h-[44px] p-1 rounded-full',
+              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2',
+              'ring-1 ring-black/15 dark:ring-white/20 hover:ring-2 hover:ring-brand-500',
+              className
+            )}
+          >
+            <AvatarPrimitive.Root className="relative flex h-9 w-9 md:h-10 md:w-10 shrink-0 overflow-hidden rounded-full border border-white/60 dark:border-white/20 shadow-sm bg-brand-500/20">
+              {user.avatarUrl && (
+                <AvatarPrimitive.Image src={user.avatarUrl} alt={user.name || user.email} />
+              )}
+              <AvatarPrimitive.Fallback
+                delayMs={100}
+                className="flex h-full w-full items-center justify-center rounded-full bg-gradient-to-br from-brand-500 to-amber-500 text-ink text-xs font-black"
+              >
+                {initials}
+              </AvatarPrimitive.Fallback>
+            </AvatarPrimitive.Root>
+          </button>
+        </DropdownMenuPrimitive.Trigger>
+        <DropdownMenuPrimitive.Portal>
+          <DropdownMenuPrimitive.Content
+            align="end"
+            sideOffset={8}
+            className="w-64 rounded-xl p-2 z-50 bg-white/95 dark:bg-slate-950/90 backdrop-blur-xl border border-line shadow-xl"
+          >
+            <div className="px-2.5 py-2">
+              <p className="truncate text-sm font-bold text-ink dark:text-white">
+                {user.name || user.email}
+              </p>
+              {user.email && <p className="truncate text-xs text-neutral-500">{user.email}</p>}
+            </div>
+            <DropdownMenuPrimitive.Separator className="h-px bg-black/10 dark:bg-white/10 my-1.5" />
+            <DropdownMenuPrimitive.Item asChild>
+              <Link
+                href="/dashboard"
+                className="flex min-h-11 items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm font-medium no-underline text-ink hover:bg-black/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+              >
+                Account
+              </Link>
+            </DropdownMenuPrimitive.Item>
+            <RoleSwitcher userId={user.id} roles={user.roles} activeRole={user.role} />
+            <DropdownMenuPrimitive.Separator className="h-px bg-black/10 dark:bg-white/10 my-1.5" />
+            <DropdownMenuPrimitive.Item
+              disabled={isSigningOut}
+              onSelect={(event) => {
+                event.preventDefault();
+                if (!isSigningOut) handleSignOut();
+              }}
+              className="flex min-h-11 items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm font-medium cursor-pointer text-red-600 hover:bg-red-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 disabled:opacity-50"
+            >
+              {isSigningOut ? 'Signing out…' : 'Sign Out'}
+            </DropdownMenuPrimitive.Item>
+          </DropdownMenuPrimitive.Content>
+        </DropdownMenuPrimitive.Portal>
+      </DropdownMenuPrimitive.Root>
+    );
+  }
+
   const handleDashboardNavigation = (e: React.MouseEvent<HTMLAnchorElement>, targetHref: string) => {
-    // Guard against role mismatch: ensure destination corresponds to authentic session role
-    const expectedPrefix = role === 'merchant' ? '/merchant' : role === 'rider' ? '/rider' : '/account';
-    if (!targetHref.startsWith(expectedPrefix)) {
+    const requiredRole = targetHref.startsWith('/admin')
+      ? 'admin'
+      : targetHref.startsWith('/merchant')
+        ? 'merchant'
+        : targetHref.startsWith('/rider')
+          ? 'rider'
+          : null;
+
+    if (requiredRole && !user.roles.includes(requiredRole)) {
       e.preventDefault();
-      showToast(`Redirecting to your authorized ${role} dashboard`, 'info');
-      router.push(expectedPrefix);
+      const fallbackHref = menuConfig.dashboardCta.href;
+      showToast(`This account does not have ${requiredRole} access`, 'error');
+      router.push(fallbackHref);
     }
   };
 
@@ -275,6 +351,10 @@ export function UserProfileMenu({
             </DropdownMenuPrimitive.Item>
           </div>
 
+          <div className="px-1 py-2">
+            <RoleSwitcher userId={user.id} roles={user.roles} activeRole={user.role} />
+          </div>
+
           {/* ── Separator ──────────────────────────────────────────────── */}
           <DropdownMenuPrimitive.Separator className="h-px bg-black/10 dark:bg-white/10 my-1.5" />
 
@@ -344,20 +424,24 @@ export function UserProfileMenu({
 
             {/* Sign Out (Destructive item) */}
             <DropdownMenuPrimitive.Item
+              disabled={isSigningOut}
               onSelect={(e) => {
                 e.preventDefault();
-                handleSignOut();
+                if (!isSigningOut) {
+                  handleSignOut();
+                }
               }}
               className={cn(
                 'flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm font-medium cursor-pointer',
                 'ring-1 ring-transparent hover:ring-1 hover:ring-red-500/30',
                 'text-red-600 dark:text-red-400 hover:bg-red-500/10 hover:text-red-700 dark:hover:text-red-300',
                 'transition-colors duration-150',
-                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500'
+                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500',
+                isSigningOut && 'opacity-50 cursor-not-allowed pointer-events-none'
               )}
             >
               <menuConfig.signOutItem.icon size={18} className="shrink-0" />
-              <span>{menuConfig.signOutItem.label}</span>
+              <span>{isSigningOut ? 'Signing out…' : menuConfig.signOutItem.label}</span>
             </DropdownMenuPrimitive.Item>
           </div>
         </DropdownMenuPrimitive.Content>

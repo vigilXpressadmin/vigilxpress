@@ -17,7 +17,7 @@ export default async function StoresPage() {
       <div className="mb-8">
         <span className="eb">Ogun State Marketplace</span>
         <h1 className="text-3xl sm:text-4xl font-extrabold text-ink tracking-tight">
-          Browse Verified Stores &amp; Kitchens
+          Browse Stores &amp; Kitchens
         </h1>
         <p className="mt-2 text-base text-neutral-600 max-w-2xl">
           Order food, groceries, and everyday essentials from trusted local kitchens and stores across active delivery areas in Ogun State. Combine items in one cart, track every step live, and confirm delivery with your PIN.

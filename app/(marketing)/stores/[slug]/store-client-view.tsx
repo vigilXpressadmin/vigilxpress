@@ -6,6 +6,7 @@ import { ArrowLeft, Star, Clock, MapPin, Store, Search, ShoppingBag } from 'luci
 import type { MerchantSummary, ProductSummary } from '@/lib/types';
 import { ProductCard } from '@/components/customer/product-card';
 import { useCart } from '@/lib/cart/use-cart';
+import { SITE } from '@/lib/site';
 
 export function StoreClientView({
   merchant,
@@ -62,14 +63,21 @@ export function StoreClientView({
               <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-brand-500 text-ink shadow-xs">
                 {merchant.category}
               </span>
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-ok/10 text-ok border border-ok/20">
+              {merchant.isDemo && (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-950 border border-amber-300">
+                  Demo
+                </span>
+              )}
+              <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold ${
+                merchant.isOpen ? 'bg-ok/10 text-ok border border-ok/20' : 'bg-neutral-100 text-neutral-700 border border-neutral-200'
+              }`}>
                 <span className="w-1.5 h-1.5 rounded-full bg-ok animate-pulse" />
-                Open for delivery
+                {merchant.isOpen ? 'Open' : 'Closed'}
               </span>
               {merchant.area && (
                 <span className="inline-flex items-center gap-1 text-xs text-neutral-600 font-semibold px-2.5 py-1 rounded-full bg-white/80 border border-line">
                   <MapPin size={12} className="text-brand-500" />
-                  {merchant.area}, Abeokuta
+                  {merchant.area}, Ogun State
                 </span>
               )}
             </div>
@@ -85,17 +93,19 @@ export function StoreClientView({
             )}
 
             <div className="flex items-center gap-5 text-sm font-semibold text-neutral-700 pt-1 flex-wrap">
-              <span className="flex items-center gap-1.5 text-amber-600 font-black">
-                <Star size={15} className="fill-amber-400 text-amber-400" />
-                {merchant.rating.toFixed(1)} / 5.0
-              </span>
+              {!merchant.isDemo && merchant.rating !== undefined && merchant.rating > 0 && (
+                <span className="flex items-center gap-1.5 text-amber-600 font-black">
+                  <Star size={15} className="fill-amber-400 text-amber-400" />
+                  {merchant.rating.toFixed(1)} / 5.0
+                </span>
+              )}
               <span className="flex items-center gap-1.5 text-neutral-700">
                 <Clock size={15} className="text-brand-500" />
                 Est. {merchant.deliveryEta}
               </span>
               <span className="flex items-center gap-1.5 text-neutral-500 text-xs">
                 <Store size={14} className="text-neutral-400" />
-                Verified Partner Kitchen
+                {merchant.isDemo ? 'Demo store' : merchant.isVerified ? 'Verified partner' : 'Store'}
               </span>
             </div>
           </div>

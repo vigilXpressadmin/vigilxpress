@@ -14,7 +14,7 @@ export default function AddressesPage() {
             Delivery Addresses
           </h1>
           <p className="mt-1 text-sm text-neutral-600">
-            Saved homes, offices, and campus spots for fast checkout in Abeokuta.
+            Saved delivery addresses for faster checkout in our service areas.
           </p>
         </div>
 

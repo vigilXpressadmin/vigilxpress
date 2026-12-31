@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { useToast } from '@/components/ui/toast';
 import { StatusBadge } from '@/components/dashboard/data-table';
 import { Bike, Navigation, CheckCircle2, KeyRound } from 'lucide-react';
+import { SITE } from '@/lib/site';
 
 export function RiderDeliveryCard({
   jobId,
@@ -42,7 +43,7 @@ export function RiderDeliveryCard({
               Delivery Job #{jobId}
             </strong>
             <span className="text-xs text-neutral-500">
-              Abeokuta Metro Area
+              {SITE.area}
             </span>
           </div>
         </div>

@@ -13,6 +13,7 @@ import {
   Building2,
   type LucideIcon,
 } from "lucide-react";
+import type { PartnerApplicationType } from "@/lib/partner-applications/apply-modal-context";
 
 // ─── Submenu item types ────────────────────────────────────────────────────
 export interface DescriptionItem {
@@ -21,12 +22,14 @@ export interface DescriptionItem {
   description: string;
   href: string;
   icon: LucideIcon;
+  applyType?: PartnerApplicationType;
 }
 
 export interface SimpleItem {
   type: "simple";
   title: string;
   href: string;
+  applyType?: PartnerApplicationType;
 }
 
 export interface IconItem {
@@ -34,6 +37,7 @@ export interface IconItem {
   title: string;
   href: string;
   icon: LucideIcon;
+  applyType?: PartnerApplicationType;
 }
 
 export type SubmenuItem = DescriptionItem | SimpleItem | IconItem;
@@ -119,16 +123,19 @@ export const navigationLinks: readonly NavigationLink[] = [
         type: "simple",
         title: "Become a Merchant",
         href: "/contact",
+        applyType: "merchant",
       },
       {
         type: "simple",
         title: "Become a Rider",
         href: "/contact",
+        applyType: "rider",
       },
       {
         type: "simple",
         title: "Business Partnerships",
         href: "/contact",
+        applyType: "partner",
       },
     ],
   },
@@ -152,12 +159,14 @@ export const navigationLinks: readonly NavigationLink[] = [
         title: "Partner Help",
         href: "/contact",
         icon: Handshake,
+        applyType: "partner",
       },
       {
         type: "icon",
         title: "For Businesses",
         href: "/contact",
         icon: Building2,
+        applyType: "merchant",
       },
     ],
   },

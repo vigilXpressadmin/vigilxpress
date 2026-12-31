@@ -19,13 +19,13 @@ export default function ContactPage() {
             <a href={`mailto:${SITE.email}`} className="card flex items-center gap-4 no-underline hover:-translate-y-0.5 transition">
               <b>Email</b><span className="text-mut">{SITE.email}</span>
             </a>
-            <a href={waLink("Hi VigilXpress, I have a question.")} target="_blank" rel="noopener"
+            <a href={waLink(`Hi ${SITE.name}, I have a question.`)} target="_blank" rel="noopener"
               className="card flex items-center gap-4 no-underline hover:-translate-y-0.5 transition">
               <b>WhatsApp</b><span className="text-mut">{SITE.whatsappDisplay} — fastest response</span>
             </a>
             <a href={SITE.instagram} target="_blank" rel="noopener"
               className="card flex items-center gap-4 no-underline hover:-translate-y-0.5 transition">
-              <b>Instagram</b><span className="text-mut">@vigilxpress</span>
+              <b>Instagram</b><span className="text-mut">{SITE.socialHandles.instagram}</span>
             </a>
           </div>
           <p className="text-mut mt-6 text-[15px]">
@@ -36,7 +36,7 @@ export default function ContactPage() {
           <h3 className="text-xl mb-2">Partners & riders</h3>
           <p className="text-mut text-[15px] mb-5">Restaurants: message us on WhatsApp with your kitchen name and location.
           Riders: include your name and that you have a motorcycle with valid papers.</p>
-          <a href={waLink("Hi VigilXpress, I'd like to partner / apply as a rider.")} target="_blank" rel="noopener" className="btn-primary w-full">Message us on WhatsApp →</a>
+          <a href={waLink(`Hi ${SITE.name}, I'd like to partner or apply as a rider.`)} target="_blank" rel="noopener" className="btn-primary w-full">Message us on WhatsApp →</a>
           <p className="text-sm text-mut mt-4">Serving {SITE.area}.</p>
         </Reveal>
       </div></section>

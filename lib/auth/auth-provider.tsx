@@ -1,11 +1,11 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { useToast } from '@/components/ui/toast';
 import type { UserProfileData } from '@/components/layout/user-profile-menu';
-import type { UserRole } from '@/components/layout/user-menu-config';
+import { getPrimaryUserRole, normalizeUserRoles } from './roles';
 import { invalidateRoleDashboardData } from '@/lib/dashboard/use-role-dashboard-data';
 import type { Session } from '@supabase/supabase-js';
 
@@ -21,6 +21,31 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+type QueryRead<T> = { ok: true; data: T } | { ok: false };
+
+async function readAuthQuery<T>(
+  requestName: 'usable roles' | 'profiles',
+  request: PromiseLike<{ data: T; error: unknown }>
+): Promise<QueryRead<T>> {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+
+  try {
+    const result = await Promise.race([
+      Promise.resolve(request),
+      new Promise<never>((_, reject) => {
+        timeout = setTimeout(() => reject(new Error('timeout')), 8000);
+      }),
+    ]);
+    if (result.error) throw new Error('query failed');
+    return { ok: true, data: result.data };
+  } catch {
+    console.warn(`Auth ${requestName} read failed or timed out`);
+    return { ok: false };
+  } finally {
+    if (timeout) clearTimeout(timeout);
+  }
+}
+
 async function resolveUserProfile(
   supabase: ActiveSupabaseClient,
   authUser: {
@@ -30,47 +55,61 @@ async function resolveUserProfile(
   }
 ): Promise<UserProfileData> {
   const metadata = authUser.user_metadata || {};
-  let role: UserRole = (metadata.role as UserRole) || 'customer';
-  let fullName =
-    (metadata.full_name as string) ||
-    (metadata.name as string) ||
-    '';
+  const metaName =
+    ((metadata.full_name as string) ||
+     (metadata.name as string) ||
+     '').trim();
   let avatarUrl = (metadata.avatar_url as string) || undefined;
 
-  try {
-    // Check authoritative user_roles table
-    const { data: roleRow } = await supabase
-      .from('user_roles')
-      .select('role')
-      .eq('user_id', authUser.id)
-      .maybeSingle();
+  const [roleResult, profileResult] = await Promise.all([
+    readAuthQuery(
+      'usable roles',
+      supabase.rpc('current_user_usable_roles')
+    ),
+    readAuthQuery(
+      'profiles',
+      supabase
+        .from('profiles')
+        .select('full_name, avatar_url, requested_role, approval_status')
+        .eq('id', authUser.id)
+        .maybeSingle()
+    ),
+  ]);
 
-    if (roleRow?.role) {
-      role = roleRow.role as UserRole;
-    }
-
-    // Check public.profiles for full_name and avatar_path
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('full_name, avatar_path')
-      .eq('id', authUser.id)
-      .maybeSingle();
-
-    if (profile) {
-      if (profile.full_name) fullName = profile.full_name;
-      if (profile.avatar_path) avatarUrl = profile.avatar_path;
-    }
-  } catch (err) {
-    console.warn('resolveUserProfile: fallback to user metadata', err);
+  if (!roleResult.ok || !profileResult.ok) {
+    return {
+      id: authUser.id,
+      name: metaName || authUser.email?.split('@')[0] || 'User',
+      email: authUser.email || '',
+      role: null,
+      roles: [],
+      rolesResolved: false,
+      requestedRole: 'customer',
+      approvalStatus: 'active',
+      avatarUrl,
+      online: true,
+    };
   }
 
-  const name = fullName.trim() || authUser.email?.split('@')[0] || 'User';
+  const roles = normalizeUserRoles(roleResult.data || []);
+  const profile = profileResult.data;
+  const profileName = (profile?.full_name as string || '').trim();
+  if (profile?.avatar_url) avatarUrl = profile.avatar_url;
+  const name = profileName || metaName || authUser.email?.split('@')[0] || 'User';
 
   return {
     id: authUser.id,
     name,
     email: authUser.email || '',
-    role,
+    role: roles.length > 0 ? getPrimaryUserRole(roles) : null,
+    roles,
+    rolesResolved: true,
+    requestedRole: profile?.requested_role === 'rider' || profile?.requested_role === 'merchant'
+      ? profile.requested_role
+      : 'customer',
+    approvalStatus: profile?.approval_status === 'pending' || profile?.approval_status === 'approved' || profile?.approval_status === 'rejected'
+      ? profile.approval_status
+      : 'active',
     avatarUrl,
     online: true,
   };
@@ -84,6 +123,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const router = useRouter();
   const { showToast } = useToast();
+  const isSigningOutRef = useRef(false);
 
   const refreshUser = useCallback(async () => {
     const supabase = createClient();
@@ -125,33 +165,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    // Failsafe timeout: strictly set loading to false after 3s so session check never hangs indefinitely
+    // Keep hydration bounded if the local session read stalls.
     const failsafeTimeout = setTimeout(() => {
       if (isMounted) {
         setLoading(false);
       }
-    }, 3000);
+    }, 8000);
 
     // 1. Initial hydration from persistent session
     supabase.auth.getSession().then(async ({ data: { session: initSession }, error }) => {
       if (!isMounted) return;
-      clearTimeout(failsafeTimeout);
-      if (error || !initSession?.user) {
-        setSession(null);
-        setUser(null);
-        setLoading(false);
-        return;
-      }
+      try {
+        if (error || !initSession?.user) {
+          setSession(null);
+          setUser(null);
+          return;
+        }
 
-      setSession(initSession);
-      const profile = await resolveUserProfile(supabase, initSession.user);
-      if (isMounted) {
-        setUser(profile);
-        setLoading(false);
+        setSession(initSession);
+        const profile = await resolveUserProfile(supabase, initSession.user);
+        if (isMounted) setUser(profile);
+      } finally {
+        clearTimeout(failsafeTimeout);
+        if (isMounted) setLoading(false);
       }
     }).catch(() => {
       clearTimeout(failsafeTimeout);
-      if (isMounted) setLoading(false);
+      if (isMounted) {
+        setSession(null);
+        setUser(null);
+        setLoading(false);
+      }
     });
 
     // 2. Real-time auth state subscription
@@ -160,18 +204,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } = supabase.auth.onAuthStateChange(async (event, newSession) => {
       if (!isMounted) return;
 
-      if (!newSession?.user || event === 'SIGNED_OUT') {
-        setSession(null);
-        setUser(null);
-        setLoading(false);
-        return;
-      }
+      try {
+        if (!newSession?.user || event === 'SIGNED_OUT') {
+          setSession(null);
+          setUser(null);
+          return;
+        }
 
-      setSession(newSession);
-      const profile = await resolveUserProfile(supabase, newSession.user);
-      if (isMounted) {
-        setUser(profile);
-        setLoading(false);
+        setSession(newSession);
+        const profile = await resolveUserProfile(supabase, newSession.user);
+        if (isMounted) setUser(profile);
+      } finally {
+        if (isMounted) setLoading(false);
       }
     });
 
@@ -183,10 +227,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const signOut = useCallback(async (): Promise<boolean> => {
+    if (isSigningOutRef.current) return false;
+    isSigningOutRef.current = true;
     const supabase = createClient();
     if (!supabase) {
       setUser(null);
       setSession(null);
+      isSigningOutRef.current = false;
       return true;
     }
 
@@ -208,6 +255,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const msg = err instanceof Error ? err.message : 'Error signing out';
       showToast(msg, 'error');
       return false;
+    } finally {
+      isSigningOutRef.current = false;
     }
   }, [router, showToast]);
 

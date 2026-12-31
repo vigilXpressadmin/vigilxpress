@@ -24,12 +24,14 @@ export function PaystackCheckoutButton({
   amountKobo,
   onPaid,
 }: PaystackCheckoutButtonProps) {
+  const isTestMode = process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY?.startsWith('pk_test_') ?? false;
   const [accessCode, setAccessCode] = useState(propAccessCode || '');
   const [reference, setReference] = useState(propReference || '');
   const [loading, setLoading] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [message, setMessage] = useState('');
   const [paid, setPaid] = useState(false);
+  const [deliveryPin, setDeliveryPin] = useState<string | null>(null);
   const { showToast } = useToast();
 
   useEffect(() => {
@@ -87,6 +89,7 @@ export function PaystackCheckoutButton({
 
       if (data.success && data.status === 'paid') {
         setPaid(true);
+        setDeliveryPin(typeof data.deliveryPin === 'string' ? data.deliveryPin : null);
         setMessage('Payment confirmed! Order status updated to Paid.');
         showToast('Payment successful! Order confirmed.', 'success');
         onPaid?.();
@@ -163,6 +166,11 @@ export function PaystackCheckoutButton({
         <CheckCircle2 size={24} className="mx-auto text-ok" />
         <p className="text-sm font-extrabold">Payment Complete</p>
         <p className="text-xs text-neutral-600">Your order is now being processed.</p>
+        {deliveryPin && (
+          <p className="text-sm font-bold">
+            Delivery PIN: <span className="font-mono tracking-widest">{deliveryPin}</span>
+          </p>
+        )}
       </div>
     );
   }
@@ -183,7 +191,12 @@ export function PaystackCheckoutButton({
         ) : (
           <>
             <CreditCard size={16} />
-            <span>Pay with Paystack (Test Mode)</span>
+            <span>Pay with Paystack</span>
+            {isTestMode && (
+              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-950">
+                Test mode
+              </span>
+            )}
           </>
         )}
       </button>

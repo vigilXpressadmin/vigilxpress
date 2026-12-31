@@ -50,7 +50,7 @@ export function ProductCard({ product }: { product: ProductSummary }) {
               </span>
             )}
             <span className="text-[11px] font-medium text-neutral-600 bg-white/70 backdrop-blur-sm px-2 py-0.5 rounded-md">
-              Abeokuta
+              Ogun State
             </span>
           </div>
 

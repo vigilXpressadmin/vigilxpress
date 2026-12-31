@@ -19,6 +19,7 @@ import { createClient } from '@/lib/supabase/client';
 import { useToast } from '@/components/ui/toast';
 import { type DashboardRole } from '@/lib/dashboard/menu';
 import { LiquidWaveSpinner } from '@/components/ui/spinner-10';
+import { updateSessionUserName } from '@/lib/auth/use-user-session';
 
 interface ProfileFormProps {
   role: 'merchant' | 'rider' | 'admin';
@@ -27,6 +28,8 @@ interface ProfileFormProps {
 export function ProfileForm({ role }: ProfileFormProps) {
   const { showToast } = useToast();
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
   const [userId, setUserId] = useState<string | null>(null);
   const [email, setEmail] = useState<string>('');
@@ -35,57 +38,67 @@ export function ProfileForm({ role }: ProfileFormProps) {
 
   useEffect(() => {
     let isMounted = true;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
     async function loadUser() {
       try {
         setLoading(true);
+        setLoadError(false);
         const supabase = createClient();
         const {
           data: { user },
           error: userError,
         } = await supabase.auth.getUser();
 
-        if (userError || !user) {
+        if (userError) throw userError;
+        if (!user) {
           if (isMounted) {
             setUserId(null);
-            setLoading(false);
           }
           return;
         }
 
-        if (isMounted) {
-          setUserId(user.id);
-          setEmail(user.email || '');
-          // Prefill name from user metadata if present
-          const metaName =
-            (user.user_metadata?.full_name as string) ||
-            (user.user_metadata?.name as string) ||
-            '';
-          setFullName(metaName);
-        }
+        const metaName =
+          ((user.user_metadata?.full_name as string) ||
+           (user.user_metadata?.name as string) ||
+           '').trim();
 
         // Fetch profile record from public.profiles
-        const { data: profile } = await supabase
+        const { data: profile, error: profileError } = await supabase
           .from('profiles')
           .select('full_name, phone')
           .eq('id', user.id)
           .maybeSingle();
+        if (profileError) throw profileError;
 
-        if (isMounted && profile) {
-          if (profile.full_name) setFullName(profile.full_name);
-          if (profile.phone) setPhone(profile.phone);
+        if (isMounted) {
+          setUserId(user.id);
+          setEmail(user.email || '');
+          const profileName = (profile?.full_name as string || '').trim();
+          setFullName(profileName || metaName);
+          if (profile?.phone) setPhone(profile.phone);
         }
-      } catch (err: unknown) {
-        console.error('Error fetching user profile:', err);
+      } catch {
+        if (isMounted) setLoadError(true);
       } finally {
+        if (timeout) clearTimeout(timeout);
         if (isMounted) setLoading(false);
       }
     }
 
-    loadUser();
+    const loadTimeout = new Promise<never>((_, reject) => {
+      timeout = setTimeout(() => reject(new Error('Profile load timed out')), 8000);
+    });
+    Promise.race([loadUser(), loadTimeout]).catch(() => {
+      if (isMounted) {
+        setLoadError(true);
+        setLoading(false);
+      }
+    });
     return () => {
       isMounted = false;
+      if (timeout) clearTimeout(timeout);
     };
-  }, []);
+  }, [loadAttempt]);
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
@@ -94,20 +107,24 @@ export function ProfileForm({ role }: ProfileFormProps) {
     try {
       setSaving(true);
       const supabase = createClient();
+      const trimmedName = fullName.trim();
+      const trimmedPhone = phone.trim();
 
-      // Only editable columns in public.profiles: full_name and phone
+      // Only editable columns in public.profiles: full_name, phone, and avatar_url
       const { error } = await supabase
         .from('profiles')
         .update({
-          full_name: fullName.trim(),
-          phone: phone.trim(),
-          updated_at: new Date().toISOString(),
+          full_name: trimmedName,
+          phone: trimmedPhone,
         })
         .eq('id', userId);
 
       if (error) {
         throw error;
       }
+
+      // Update shared user session display-name without redundant database queries
+      updateSessionUserName(trimmedName);
 
       showToast('Profile updated successfully', 'success');
     } catch (err: unknown) {
@@ -123,6 +140,26 @@ export function ProfileForm({ role }: ProfileFormProps) {
     return (
       <div className="card p-12 text-center max-w-2xl mx-auto flex flex-col items-center justify-center min-h-[220px]">
         <LiquidWaveSpinner size="md" words={['Loading account profile…']} />
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div role="alert" className="card p-8 text-center max-w-md mx-auto space-y-4">
+        <p className="text-sm text-neutral-700">
+          We couldn&apos;t load your profile. Check your connection and try again.
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            setLoading(true);
+            setLoadAttempt((attempt) => attempt + 1);
+          }}
+          className="btn-secondary min-h-11 px-5"
+        >
+          Retry
+        </button>
       </div>
     );
   }

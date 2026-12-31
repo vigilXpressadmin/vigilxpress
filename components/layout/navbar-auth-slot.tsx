@@ -1,6 +1,5 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { UserProfileMenu, type UserProfileData } from './user-profile-menu';
 import { getRoleMenuConfig } from './user-menu-config';
@@ -16,7 +15,7 @@ interface NavbarAuthSlotProps {
   /**
    * Optional custom logout handler callback.
    */
-  onSignOut?: () => void;
+  onSignOut?: () => void | Promise<boolean | void>;
   /**
    * Callback invoked when a navigation link is clicked (useful for closing mobile drawers).
    */
@@ -45,11 +44,6 @@ export function NavbarAuthSlot({
   className = '',
 }: NavbarAuthSlotProps) {
   const { user: liveUser, loading: sessionLoading, signOut: sessionSignOut } = useUserSession();
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   // Use initialUser override if passed via props, otherwise live session user
   const currentUser = initialUser !== undefined ? initialUser : liveUser;
@@ -57,7 +51,7 @@ export function NavbarAuthSlot({
 
   // ── Mobile Drawer Layout Mode ─────────────────────────────────────────────
   if (mode === 'mobile') {
-    if (!mounted || (!currentUser && !sessionLoading)) {
+    if (!currentUser && !sessionLoading) {
       return (
         <div className={`grid grid-cols-2 gap-2 pt-1 pb-1 w-full ${className}`}>
           {/* Sign In — wired to existing /login route */}
@@ -83,6 +77,8 @@ export function NavbarAuthSlot({
 
     if (currentUser) {
       const menuConfig = getRoleMenuConfig(currentUser.role);
+      const hasResolvedRole = currentUser.rolesResolved !== false && currentUser.roles.length > 0;
+      const accountHref = hasResolvedRole ? menuConfig.dashboardCta.href : '/dashboard';
 
       return (
         <div className={`flex flex-col gap-2 pt-1 pb-1 w-full ${className}`}>
@@ -99,11 +95,11 @@ export function NavbarAuthSlot({
               </div>
             </div>
             <Link
-              href={menuConfig.dashboardCta.href}
+              href={accountHref}
               onClick={onNavigate}
               className="flex items-center gap-1 px-3 py-2 rounded-lg bg-brand-500/15 text-brand-600 dark:text-brand-400 hover:bg-brand-500/25 text-xs font-bold transition-colors no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 shrink-0"
             >
-              <span>Dashboard</span>
+              <span>{hasResolvedRole ? 'Dashboard' : 'Account'}</span>
               <ArrowRight size={14} />
             </Link>
           </div>
@@ -122,7 +118,7 @@ export function NavbarAuthSlot({
 
   // ── Navbar Header Mode (Desktop) ──────────────────────────────────────────
   // Before client hydration or when signed out, show the static buttons on desktop
-  if (!mounted || (!currentUser && !sessionLoading)) {
+  if (!currentUser && !sessionLoading) {
     return (
       <div className={`hidden md:flex items-center gap-2 ${className}`}>
         {/* Sign In — ghost button, wired to existing /login route */}

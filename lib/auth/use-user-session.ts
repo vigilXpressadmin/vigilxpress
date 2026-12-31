@@ -5,17 +5,58 @@ import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { useToast } from '@/components/ui/toast';
 import type { UserProfileData } from '@/components/layout/user-profile-menu';
-import type { UserRole } from '@/components/layout/user-menu-config';
+import { getPrimaryUserRole, normalizeUserRoles } from './roles';
 import { invalidateRoleDashboardData } from '@/lib/dashboard/use-role-dashboard-data';
 
 // Module-level cache so navigating between pages causes ZERO duplicate network requests
 let cachedUser: UserProfileData | null = null;
 let hasInitialLoaded = false;
+let isSigningOut = false;
 const listeners = new Set<(user: UserProfileData | null) => void>();
+
+type QueryRead<T> = { ok: true; data: T } | { ok: false };
+
+async function readSessionQuery<T>(
+  requestName: 'usable roles' | 'profiles',
+  request: PromiseLike<{ data: T; error: unknown }>
+): Promise<QueryRead<T>> {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+
+  try {
+    const result = await Promise.race([
+      Promise.resolve(request),
+      new Promise<never>((_, reject) => {
+        timeout = setTimeout(() => reject(new Error('timeout')), 8000);
+      }),
+    ]);
+    if (result.error) throw new Error('query failed');
+    return { ok: true, data: result.data };
+  } catch {
+    console.warn(`Session ${requestName} read failed or timed out`);
+    return { ok: false };
+  } finally {
+    if (timeout) clearTimeout(timeout);
+  }
+}
 
 function notifyListeners(user: UserProfileData | null) {
   cachedUser = user;
   listeners.forEach((listener) => listener(user));
+}
+
+/**
+ * Updates the shared in-memory session user's display name without triggering
+ * redundant network queries. Only call after database persistence has confirmed success.
+ */
+export function updateSessionUserName(name: string) {
+  const trimmed = name.trim();
+  if (!trimmed) return;
+  if (cachedUser) {
+    notifyListeners({
+      ...cachedUser,
+      name: trimmed,
+    });
+  }
 }
 
 /**
@@ -27,48 +68,61 @@ async function buildUserProfile(supabase: NonNullable<ReturnType<typeof createCl
   user_metadata?: Record<string, unknown>;
 }): Promise<UserProfileData> {
   const metadata = authUser.user_metadata || {};
-  let role: UserRole = (metadata.role as UserRole) || 'customer';
-  let fullName =
-    (metadata.full_name as string) ||
-    (metadata.name as string) ||
-    '';
+  const metaName =
+    ((metadata.full_name as string) ||
+     (metadata.name as string) ||
+     '').trim();
   let avatarUrl = (metadata.avatar_url as string) || undefined;
 
-  try {
-    // 1. Check user_roles table first (authoritative role mapping)
-    const { data: roleData } = await supabase
-      .from('user_roles')
-      .select('role')
-      .eq('user_id', authUser.id)
-      .maybeSingle();
+  const [roleResult, profileResult] = await Promise.all([
+    readSessionQuery(
+      'usable roles',
+      supabase.rpc('current_user_usable_roles')
+    ),
+    readSessionQuery(
+      'profiles',
+      supabase
+        .from('profiles')
+        .select('full_name, avatar_url, requested_role, approval_status')
+        .eq('id', authUser.id)
+        .maybeSingle()
+    ),
+  ]);
 
-    if (roleData?.role) {
-      role = roleData.role as UserRole;
-    }
-
-    // 2. Check public.profiles for full_name and avatar_path
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('full_name, avatar_path')
-      .eq('id', authUser.id)
-      .maybeSingle();
-
-    if (profile) {
-      if (profile.full_name) fullName = profile.full_name;
-      if (profile.avatar_path) avatarUrl = profile.avatar_path;
-    }
-  } catch (err) {
-    // Silently proceed with metadata fallbacks if profile lookup encounters an issue
-    console.warn('buildUserProfile: profile lookup fallback to metadata', err);
+  if (!roleResult.ok || !profileResult.ok) {
+    return {
+      id: authUser.id,
+      name: metaName || authUser.email?.split('@')[0] || 'User',
+      email: authUser.email || '',
+      role: null,
+      roles: [],
+      rolesResolved: false,
+      requestedRole: 'customer',
+      approvalStatus: 'active',
+      avatarUrl,
+      online: true,
+    };
   }
 
-  const name = fullName.trim() || authUser.email?.split('@')[0] || 'User';
+  const roles = normalizeUserRoles(roleResult.data || []);
+  const profile = profileResult.data;
+  const profileName = (profile?.full_name as string || '').trim();
+  if (profile?.avatar_url) avatarUrl = profile.avatar_url;
+  const name = profileName || metaName || authUser.email?.split('@')[0] || 'User';
 
   return {
     id: authUser.id,
     name,
     email: authUser.email || '',
-    role,
+    role: roles.length > 0 ? getPrimaryUserRole(roles) : null,
+    roles,
+    rolesResolved: true,
+    requestedRole: profile?.requested_role === 'rider' || profile?.requested_role === 'merchant'
+      ? profile.requested_role
+      : 'customer',
+    approvalStatus: profile?.approval_status === 'pending' || profile?.approval_status === 'approved' || profile?.approval_status === 'rejected'
+      ? profile.approval_status
+      : 'active',
     avatarUrl,
     online: true,
   };
@@ -135,10 +189,12 @@ export function useUserSession(): UseUserSessionReturn {
       const profile = await buildUserProfile(supabase, session.user);
       hasInitialLoaded = true;
       notifyListeners(profile);
-    } catch (err) {
-      console.warn('useUserSession: error fetching auth user', err);
+    } catch {
       hasInitialLoaded = true;
       notifyListeners(null);
+    } finally {
+      hasInitialLoaded = true;
+      if (mountedRef.current) setLoading(false);
     }
   }, []);
 
@@ -155,7 +211,7 @@ export function useUserSession(): UseUserSessionReturn {
       if (mountedRef.current) {
         setLoading(false);
       }
-    }, 3000);
+    }, 8000);
 
     if (!hasInitialLoaded) {
       refreshUser();
@@ -165,18 +221,22 @@ export function useUserSession(): UseUserSessionReturn {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange(async (event, session) => {
-      clearTimeout(failsafeTimeout);
-      if (!session?.user || event === 'SIGNED_OUT') {
-        hasInitialLoaded = true;
-        notifyListeners(null);
-        invalidateRoleDashboardData();
-        return;
-      }
+      try {
+        if (!session?.user || event === 'SIGNED_OUT') {
+          notifyListeners(null);
+          invalidateRoleDashboardData();
+          return;
+        }
 
-      // Live update user profile on sign in or token refresh
-      const profile = await buildUserProfile(supabase, session.user);
-      hasInitialLoaded = true;
-      notifyListeners(profile);
+        const profile = await buildUserProfile(supabase, session.user);
+        notifyListeners(profile);
+      } catch {
+        notifyListeners(null);
+      } finally {
+        clearTimeout(failsafeTimeout);
+        hasInitialLoaded = true;
+        if (mountedRef.current) setLoading(false);
+      }
     });
 
     return () => {
@@ -186,29 +246,63 @@ export function useUserSession(): UseUserSessionReturn {
   }, [refreshUser]);
 
   const signOut = useCallback(async (): Promise<boolean> => {
+    if (isSigningOut) return false;
+    isSigningOut = true;
     try {
       const supabase = createClient();
-      if (!supabase) return true;
-      const { error } = await supabase.auth.signOut();
-      if (error) {
-        showToast(error.message || 'Error signing out', 'error');
-        return false;
+      if (supabase) {
+        let remoteError: Error | null = null;
+        try {
+          let remoteTimeout: ReturnType<typeof setTimeout> | undefined;
+          const remoteResult = await Promise.race([
+            supabase.auth.signOut(),
+            new Promise<never>((_, reject) => {
+              remoteTimeout = setTimeout(() => reject(new Error('timeout')), 8000);
+            }),
+          ]).finally(() => {
+            if (remoteTimeout) clearTimeout(remoteTimeout);
+          });
+
+          if (remoteResult.error) remoteError = remoteResult.error;
+        } catch (error) {
+          remoteError = error instanceof Error ? error : new Error('Remote sign-out failed.');
+        }
+
+        if (remoteError) {
+          console.warn('Supabase remote sign-out failed; trying local sign-out');
+          try {
+            let localTimeout: ReturnType<typeof setTimeout> | undefined;
+            const localResult = await Promise.race([
+              supabase.auth.signOut({ scope: 'local' }),
+              new Promise<never>((_, reject) => {
+                localTimeout = setTimeout(() => reject(new Error('timeout')), 8000);
+              }),
+            ]).finally(() => {
+              if (localTimeout) clearTimeout(localTimeout);
+            });
+            if (localResult.error) throw localResult.error;
+          } catch (caught) {
+            const error = caught instanceof Error ? caught : new Error(remoteError.message);
+            showToast(error.message || 'Error signing out', 'error');
+            return false;
+          }
+        }
       }
-
-      // Revert state and clear caches immediately
-      hasInitialLoaded = true;
-      notifyListeners(null);
-      invalidateRoleDashboardData();
-
-      showToast('Signed out successfully', 'info');
-      router.push('/login');
-      router.refresh();
-      return true;
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Error signing out';
-      showToast(msg, 'error');
+    } catch (caught) {
+      const error = caught instanceof Error ? caught : new Error('');
+      showToast(error.message || 'Error signing out', 'error');
       return false;
+    } finally {
+      isSigningOut = false;
     }
+
+    hasInitialLoaded = true;
+    notifyListeners(null);
+    invalidateRoleDashboardData();
+    showToast('Signed out successfully', 'info');
+    router.push('/login');
+    router.refresh();
+    return true;
   }, [router, showToast]);
 
   return {

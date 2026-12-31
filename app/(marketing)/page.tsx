@@ -6,25 +6,24 @@ import Marquee from "@/components/Marquee";
 import OrderStatusCard from "@/components/OrderStatusCard";
 import Faq from "@/components/Faq";
 import Journey from "@/components/Journey";
+import { ApplyButton } from "@/components/apply/apply-button";
+import { SITE } from "@/lib/site";
+import {
+  getPricingSettings,
+  PricingSettingsError,
+  type PricingSettings,
+} from "@/lib/pricing-settings";
+import { formatKobo } from "@/lib/shared/money";
 
-const AREAS_TO_CONFIRM = [
-  "Sagamu",
-  "Ilishan",
-  "Iperu",
-  "Ikenne",
-  "Aiyepe",
-  "Odogbolu",
-];
+const AREAS_TO_CONFIRM = SITE.deliveryAreas;
+const PLANNED_AREAS = SITE.comingLaterAreas;
 
-const PLANNED_AREAS = [
-  "Abeokuta Metro & Corridors",
-  "Additional Ogun State Hubs",
-];
+export const dynamic = 'force-dynamic';
 
 const HOME_FAQ = [
   {
-    q: "Where does VigiXpress deliver?",
-    a: "Delivery availability must be confirmed for your community before you order. Contact our team to check current coverage. Abeokuta is a planned expansion, not an active delivery location.",
+    q: `Where does ${SITE.name} deliver?`,
+    a: `We currently serve ${SITE.deliveryAreas.join(', ')}. ${SITE.comingLaterAreas.join(' and ')} is coming later.`,
   },
   {
     q: "Can I order from more than one restaurant at once?",
@@ -44,7 +43,15 @@ const HOME_FAQ = [
   },
 ];
 
-export default function HomePage() {
+export default async function HomePage() {
+  let pricing: PricingSettings | undefined;
+  try {
+    pricing = await getPricingSettings();
+  } catch (error) {
+    if (!(error instanceof PricingSettingsError)) throw error;
+    console.error('Unable to load homepage pricing settings:', error.code);
+  }
+
   return (
     <>
       {/* HERO */}
@@ -117,27 +124,54 @@ export default function HomePage() {
       <Journey />
 
       {/* ONE CART */}
-      <section className="py-24">
-        <div className="container-x grid gap-12 items-center md:grid-cols-2">
+      <section className="bg-white px-5 py-14">
+        <div className="mx-auto grid max-w-wrap gap-8 md:grid-cols-2 md:items-center">
           <Reveal>
-            <h2>One cart. Many kitchens.</h2>
-            <p className="text-mut max-w-[56ch] mb-6">
+            <p className="text-xs font-semibold uppercase tracking-widest text-[#EF7F31]">
+              One order
+            </p>
+            <h2 className="mt-2 text-[26px] !font-semibold !leading-tight !tracking-tight text-[#333A3D]">
+              One cart. Many kitchens.
+            </h2>
+            <p className="mt-3 mb-6 max-w-[56ch] text-[15px] leading-relaxed text-[#5B6266]">
               Craving amala from one kitchen and suya from another? Add both to a single
               order, pay once, and track everything in one place.
             </p>
-            <div className="bg-white border border-line rounded-2xl p-4 mb-3 font-bold">
-              Mama Risikat&apos;s Kitchen<small className="block font-normal text-mut">Amala + Ewedu ×2</small>
-            </div>
-            <div className="bg-white border border-line rounded-2xl p-4 mb-3 font-bold">
-              Suya Spot Sagamu<small className="block font-normal text-mut">Beef suya ×1 · Extra yaji</small>
-            </div>
+            <ul className="flex flex-col gap-3">
+              <li className="flex h-20 min-w-0 items-center gap-3 rounded-2xl border border-[#E8E4DE] bg-white p-4">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#EF7F31]/10 text-sm font-semibold text-[#EF7F31]" aria-hidden="true">
+                  MR
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[15px] font-semibold text-[#333A3D]">
+                    Mama Risikat&apos;s Kitchen
+                  </span>
+                  <span className="block truncate text-[13px] text-[#5B6266]">
+                    Amala + Ewedu ×2
+                  </span>
+                </span>
+              </li>
+              <li className="flex h-20 min-w-0 items-center gap-3 rounded-2xl border border-[#E8E4DE] bg-white p-4">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#EF7F31]/10 text-sm font-semibold text-[#EF7F31]" aria-hidden="true">
+                  SS
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[15px] font-semibold text-[#333A3D]">
+                    Suya Spot Sagamu
+                  </span>
+                  <span className="block truncate text-[13px] text-[#5B6266]">
+                    Beef suya ×1 · Extra yaji
+                  </span>
+                </span>
+              </li>
+            </ul>
           </Reveal>
           <Reveal className="cartbox">
             <ul>
               <li><span>Subtotal</span><span>₦8,400</span></li>
-              <li><span>Delivery fee</span><span>₦800</span></li>
-              <li><span>Service fee</span><span>₦350</span></li>
-              <li className="t"><span>Total</span><span>₦9,550</span></li>
+              <li><span>Delivery fee</span><span>{pricing ? `${formatKobo(pricing.deliveryFeeMinNaira * 100)}–${formatKobo(pricing.deliveryFeeMaxNaira * 100)}` : 'Fees are shown at checkout'}</span></li>
+              <li><span>Service fee</span><span>{pricing ? formatKobo(pricing.serviceFeeKobo) : 'Fees are shown at checkout'}</span></li>
+              <li className="t"><span>Total</span><span>Shown at checkout</span></li>
             </ul>
             <p className="text-sm text-[#b5b5b5] mt-3">Fees always shown before you pay. No surprises after.</p>
           </Reveal>
@@ -209,7 +243,7 @@ export default function HomePage() {
                 ))}
               </div>
               <p className="text-xs text-mut mt-5 pt-4 border-t border-line">
-                Availability may vary by address, merchant, and rider coverage.
+                Availability may vary by address, store, and delivery coverage.
               </p>
             </Reveal>
 
@@ -222,7 +256,7 @@ export default function HomePage() {
               </div>
               <h3 className="text-xl font-bold mb-2">Upcoming Launch Zones</h3>
               <p className="text-mut text-sm mb-5">
-                Merchant onboarding, partner kitchen verification, and rider route mapping are scheduled for:
+                Merchant onboarding and delivery coverage are planned for:
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {PLANNED_AREAS.map((zone) => (
@@ -236,7 +270,14 @@ export default function HomePage() {
                 ))}
               </div>
               <p className="text-xs text-mut mt-5 pt-4 border-t border-line">
-                Want your favorite local store or kitchen added? <Link href="/contact" className="text-brand-600 font-bold hover:underline">Let us know</Link> or join as a partner.
+                Want your favorite local store or kitchen added? <Link href="/contact" className="text-brand-600 font-bold hover:underline">Let us know</Link> or{" "}
+                <ApplyButton
+                  applicationType="partner"
+                  className="font-bold text-brand-600 underline-offset-2 hover:underline"
+                >
+                  join as a partner
+                </ApplyButton>
+                .
               </p>
             </Reveal>
           </div>
@@ -247,19 +288,31 @@ export default function HomePage() {
       <section className="py-24">
         <div className="container-x">
           <Reveal>
-            <h2>For local food businesses and riders.</h2>
+            <h2>For local food businesses and delivery partners.</h2>
             <p className="text-mut max-w-[56ch] mb-9">Grow with us. Launch partners get 0% commission for their first month.</p>
           </Reveal>
           <div className="cards">
             <Reveal className="c">
               <h3>Restaurants &amp; Stores</h3>
-              <p>Apply, get verified, add your catalogue and start receiving orders. Most stores go live within a day of approval.</p>
-              <Link href="/contact" className="btn-primary !border-ink mt-4" style={{ border: "2px solid #171717" }}>Partner with us</Link>
+              <p>Apply, get verified, add your menu and start receiving orders. Stores go live after approval.</p>
+              <ApplyButton
+                applicationType="merchant"
+                className="btn-primary !border-ink mt-4"
+                style={{ border: "2px solid #171717" }}
+              >
+                Partner with us
+              </ApplyButton>
             </Reveal>
             <Reveal className="c">
               <h3>Riders</h3>
-              <p>Own a bike with valid papers? Get approved within 48 hours and go online whenever you want. Weekly settlements.</p>
-              <Link href="/contact" className="btn-primary !border-ink mt-4" style={{ border: "2px solid #171717" }}>Apply to ride</Link>
+              <p>Apply to deliver orders in the service areas. Rider approval follows identity and document checks.</p>
+              <ApplyButton
+                applicationType="rider"
+                className="btn-primary !border-ink mt-4"
+                style={{ border: "2px solid #171717" }}
+              >
+                Apply as a rider
+              </ApplyButton>
             </Reveal>
           </div>
         </div>

@@ -1,11 +1,13 @@
-export type Role = 'customer' | 'merchant' | 'rider' | 'support' | 'admin';
+export type Role = 'customer' | 'merchant' | 'merchant_staff' | 'rider' | 'support' | 'admin';
 
 export interface MerchantSummary {
   id: string;
   slug: string;
   name: string;
   category: string;
-  rating: number;
+  rating?: number;
+  isDemo?: boolean;
+  isVerified?: boolean;
   deliveryEta: string;
   image?: string;
   area?: string;

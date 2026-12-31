@@ -1,13 +1,12 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { motion, useMotionValue, useSpring, useTransform } from 'framer-motion';
 import { Mail, Lock, User, Eye, EyeOff, ArrowLeft } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { SITE } from '@/lib/site';
-import { useToast } from '@/components/ui/toast';
 import { createClient } from '@/lib/supabase/client';
 import { LiquidWaveSpinner } from '@/components/ui/spinner-10';
 
@@ -20,6 +19,7 @@ export interface AuthSubmitData {
   email: string;
   password: string;
   fullName?: string;
+  phone?: string;
   rememberMe?: boolean;
 }
 
@@ -29,6 +29,19 @@ interface AuthCardProps {
   loading?: boolean;
   onGoogleSignIn?: () => Promise<void> | void;
   googleLoading?: boolean;
+  inlineError?: string | null;
+  inlineErrorAction?: React.ReactNode;
+  onInlineErrorChange?: (value: string | null) => void;
+  initialEmail?: string;
+  clearPasswordSignal?: number;
+  customAction?: React.ReactNode;
+  successMessage?: string | null;
+  successTitle?: string | null;
+  successEmail?: string;
+  successFeedback?: { type: 'success' | 'error'; message: string } | null;
+  duplicateAccountEmail?: string | null;
+  onDuplicateAccountClose?: () => void;
+  onDuplicateAccountLogin?: () => void;
 }
 
 // Official Google "G" multicolor SVG icon
@@ -61,16 +74,70 @@ export function AuthCard({
   loading: externalLoading,
   onGoogleSignIn,
   googleLoading: externalGoogleLoading,
+  inlineError,
+  inlineErrorAction,
+  onInlineErrorChange,
+  initialEmail = '',
+  clearPasswordSignal,
+  customAction,
+  successMessage,
+  successTitle,
+  successEmail,
+  successFeedback,
+  duplicateAccountEmail,
+  onDuplicateAccountClose,
+  onDuplicateAccountLogin,
 }: AuthCardProps) {
-  const { showToast } = useToast();
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [fullName, setFullName] = useState('');
+  const [phone, setPhone] = useState('');
   const [rememberMe, setRememberMe] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [internalLoading, setInternalLoading] = useState(false);
   const [internalGoogleLoading, setInternalGoogleLoading] = useState(false);
+  const [localInlineError, setLocalInlineError] = useState<string | null>(inlineError ?? null);
+  const emailInputRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const dialogPrimaryRef = useRef<HTMLButtonElement>(null);
+  const dialogWasOpenRef = useRef(false);
+
+  useEffect(() => {
+    if (initialEmail && !email) {
+      setEmail(initialEmail);
+    }
+  }, [initialEmail, email]);
+
+  useEffect(() => {
+    setLocalInlineError(inlineError ?? null);
+  }, [inlineError]);
+
+  useEffect(() => {
+    if (typeof clearPasswordSignal === 'number' && clearPasswordSignal > 0) {
+      setPassword('');
+      setConfirmPassword('');
+    }
+  }, [clearPasswordSignal]);
+
+  useEffect(() => {
+    if (duplicateAccountEmail) {
+      dialogWasOpenRef.current = true;
+      const frame = window.requestAnimationFrame(() => dialogPrimaryRef.current?.focus());
+      return () => window.cancelAnimationFrame(frame);
+    }
+
+    if (dialogWasOpenRef.current) {
+      dialogWasOpenRef.current = false;
+      const frame = window.requestAnimationFrame(() => emailInputRef.current?.focus());
+      return () => window.cancelAnimationFrame(frame);
+    }
+  }, [duplicateAccountEmail]);
+
+  const setInlineMessage = (message: string | null) => {
+    setLocalInlineError(message);
+    onInlineErrorChange?.(message);
+  };
 
   const isSubmitting = externalLoading ?? internalLoading;
   const isGoogleLoading = externalGoogleLoading ?? internalGoogleLoading;
@@ -96,29 +163,73 @@ export function AuthCard({
     mouseY.set(0);
   };
 
+  const handleDialogKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      onDuplicateAccountClose?.();
+      return;
+    }
+
+    if (event.key !== 'Tab' || !dialogRef.current) return;
+    const focusable = dialogRef.current.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    );
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+
+    if (!first || !last) {
+      event.preventDefault();
+      dialogRef.current.focus();
+    } else if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setInlineMessage(null);
 
     if (mode === 'register') {
       if (password !== confirmPassword) {
-        showToast('Passwords do not match', 'error');
+        setInlineMessage('Passwords do not match');
         return;
       }
       if (password.length < 6) {
-        showToast('Password must be at least 6 characters', 'error');
+        setInlineMessage('Password must be at least 6 characters');
         return;
       }
     }
 
     try {
       setInternalLoading(true);
-      await onSubmit({ email, password, fullName, rememberMe });
+      await onSubmit({ email, password, fullName, phone, rememberMe });
+    } catch (err: unknown) {
+      const errorMsg = err instanceof Error ? err.message : 'Authentication failed';
+      const normalized = errorMsg.toLowerCase();
+
+      if (normalized.includes('failed to fetch')) {
+        setInlineMessage("We can't reach the server. Check your connection and try again.");
+        return;
+      }
+
+      if (normalized.includes('already registered') || normalized.includes('already exists')) {
+        setInlineMessage('An account with this email already exists. Try logging in instead.');
+        return;
+      }
+
+      setInlineMessage(errorMsg);
     } finally {
       setInternalLoading(false);
     }
   };
 
   const handleGoogleClick = async () => {
+    setInlineMessage(null);
+
     try {
       setInternalGoogleLoading(true);
       if (onGoogleSignIn) {
@@ -126,7 +237,7 @@ export function AuthCard({
       } else {
         const supabase = createClient();
         if (!supabase) {
-          showToast('Authentication service is not configured.', 'error');
+          setInlineMessage('Authentication service is not configured.');
           setInternalGoogleLoading(false);
           return;
         }
@@ -142,14 +253,30 @@ export function AuthCard({
           },
         });
         if (error) {
-          console.error('Google Auth Error:', error.message);
-          showToast(error.message, 'error');
+          const msg = error.message || 'Google sign-in failed';
+          if (msg.toLowerCase().includes('failed to fetch')) {
+            setInlineMessage("We can't reach the server. Check your connection and try again.");
+            setInternalGoogleLoading(false);
+            return;
+          }
+          if (msg.toLowerCase().includes('already registered') || msg.toLowerCase().includes('already exists')) {
+            setInlineMessage('An account with this email already exists. Try logging in instead.');
+            setInternalGoogleLoading(false);
+            return;
+          }
+          setInlineMessage(msg);
           setInternalGoogleLoading(false);
         }
       }
     } catch (err: unknown) {
       const errorMsg = err instanceof Error ? err.message : 'Google sign-in failed';
-      showToast(errorMsg, 'error');
+      if (errorMsg.toLowerCase().includes('failed to fetch')) {
+        setInlineMessage("We can't reach the server. Check your connection and try again.");
+      } else if (errorMsg.toLowerCase().includes('already registered') || errorMsg.toLowerCase().includes('already exists')) {
+        setInlineMessage('An account with this email already exists. Try logging in instead.');
+      } else {
+        setInlineMessage(errorMsg);
+      }
       setInternalGoogleLoading(false);
     }
   };
@@ -235,15 +362,52 @@ export function AuthCard({
                 />
               </Link>
               <h1 className="text-2xl sm:text-[26px] font-extrabold tracking-tight text-white mb-1.5">
-                {isLogin ? 'Welcome back' : 'Create your account'}
+                {successMessage ? successTitle || 'Sign-up complete' : isLogin ? 'Welcome back' : 'Create your account'}
               </h1>
-              <p className="text-sm text-white/60">
-                {isLogin ? `Log in to your ${SITE.name} account` : `Join ${SITE.name} for food & grocery delivery`}
-              </p>
+              {!successMessage && (
+                <p className="text-sm text-white/60">
+                  {isLogin ? `Log in to your ${SITE.name} account` : `Join ${SITE.name} for food & grocery delivery`}
+                </p>
+              )}
             </div>
 
+            {successMessage ? (
+              <section aria-live="polite" className="space-y-4 text-center">
+                <p className="text-sm leading-relaxed text-white/80">{successMessage}</p>
+                {successEmail && (
+                  <p className="break-all text-sm text-white/70">
+                    Confirmation email sent to <span className="font-semibold text-white">{successEmail}</span>
+                  </p>
+                )}
+                {customAction}
+                {successFeedback && (
+                  <p
+                    role={successFeedback.type === 'error' ? 'alert' : 'status'}
+                    className={successFeedback.type === 'error' ? 'text-sm text-red-200' : 'text-sm text-emerald-200'}
+                  >
+                    {successFeedback.message}
+                  </p>
+                )}
+                <Link
+                  href="/login"
+                  className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-white px-4 py-3 text-sm font-bold text-ink hover:bg-white/90"
+                >
+                  Go to login
+                </Link>
+              </section>
+            ) : (
+              <>
             {/* Form */}
             <form onSubmit={handleSubmit} className="space-y-4">
+              {localInlineError && (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-red-400/40 bg-red-500/10 px-3 py-2 text-sm text-red-100"
+                >
+                  {localInlineError}
+                  {inlineErrorAction}
+                </div>
+              )}
               {/* Full Name (register only) */}
               {!isLogin && (
                 <div>
@@ -270,6 +434,7 @@ export function AuthCard({
                   <input
                     type="email"
                     required
+                    ref={emailInputRef}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@example.com"
@@ -323,6 +488,8 @@ export function AuthCard({
                 </div>
               )}
 
+              {customAction && <div className="pt-1">{customAction}</div>}
+
               {/* Remember me (login only) */}
               {isLogin && (
                 <div className="flex items-center justify-between pt-1">
@@ -355,35 +522,39 @@ export function AuthCard({
               </button>
             </form>
 
-            {/* Divider */}
-            <div className="relative my-6 text-center">
-              <div className="absolute inset-0 flex items-center" aria-hidden="true">
-                <div className="w-full border-t border-white/10" />
-              </div>
-              <span className="relative bg-ink/90 px-3 text-xs uppercase tracking-wider text-white/40 font-semibold">
-                or
-              </span>
-            </div>
+            {(isLogin || mode === 'register') && (
+              <>
+                {/* Divider */}
+                <div className="relative my-6 text-center">
+                  <div className="absolute inset-0 flex items-center" aria-hidden="true">
+                    <div className="w-full border-t border-white/10" />
+                  </div>
+                  <span className="relative bg-ink/90 px-3 text-xs uppercase tracking-wider text-white/40 font-semibold">
+                    or
+                  </span>
+                </div>
 
-            {/* Continue with Google Glass Button */}
-            <button
-              type="button"
-              onClick={handleGoogleClick}
-              disabled={isSubmitting || isGoogleLoading}
-              className="w-full inline-flex items-center justify-center gap-2.5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 hover:border-white/30 text-white font-medium text-sm py-3 px-4 backdrop-blur-md active:scale-[0.98] disabled:opacity-50 transition-all duration-200 shadow-sm"
-            >
-              {isGoogleLoading ? (
-                <>
-                  <LiquidWaveSpinner size="sm" hideText />
-                  <span>Redirecting...</span>
-                </>
-              ) : (
-                <>
-                  <GoogleIcon className="w-4 h-4 flex-none" />
-                  <span>Continue with Google</span>
-                </>
-              )}
-            </button>
+                {/* Continue with Google Glass Button */}
+                <button
+                  type="button"
+                  onClick={handleGoogleClick}
+                  disabled={isSubmitting || isGoogleLoading}
+                  className="w-full inline-flex items-center justify-center gap-2.5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 hover:border-white/30 text-white font-medium text-sm py-3 px-4 backdrop-blur-md active:scale-[0.98] disabled:opacity-50 transition-all duration-200 shadow-sm"
+                >
+                  {isGoogleLoading ? (
+                    <>
+                      <LiquidWaveSpinner size="sm" hideText />
+                      <span>Redirecting...</span>
+                    </>
+                  ) : (
+                    <>
+                      <GoogleIcon className="w-4 h-4 flex-none" />
+                      <span>Continue with Google</span>
+                    </>
+                  )}
+                </button>
+              </>
+            )}
 
             {/* Footer switcher link */}
             <div className="mt-7 text-center text-xs text-white/60">
@@ -403,9 +574,58 @@ export function AuthCard({
                 </p>
               )}
             </div>
+              </>
+            )}
           </div>
         </motion.div>
       </div>
+
+      {duplicateAccountEmail && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) onDuplicateAccountClose?.();
+          }}
+        >
+          <div
+            ref={dialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="duplicate-account-title"
+            aria-describedby="duplicate-account-description"
+            tabIndex={-1}
+            onKeyDown={handleDialogKeyDown}
+            className="w-full max-w-md max-h-[calc(100svh-2rem)] overflow-y-auto rounded-2xl border border-white/15 bg-black/85 p-5 text-white shadow-2xl shadow-black/70 backdrop-blur-2xl sm:p-7"
+          >
+            <h2 id="duplicate-account-title" className="text-xl font-bold">
+              You already have an account
+            </h2>
+            <p id="duplicate-account-description" className="mt-3 break-words text-sm leading-relaxed text-white/75">
+              <span className="font-semibold text-white">{duplicateAccountEmail}</span> is already registered with {SITE.name}. Log in to continue.
+            </p>
+            <p className="mt-2 text-sm leading-relaxed text-white/75">
+              If you signed up with Google, use Continue with Google.
+            </p>
+            <div className="mt-6 grid gap-2">
+              <button
+                ref={dialogPrimaryRef}
+                type="button"
+                onClick={onDuplicateAccountLogin}
+                className="min-h-11 w-full rounded-xl bg-white px-4 py-3 text-sm font-bold text-ink hover:bg-white/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+              >
+                Go to login
+              </button>
+              <button
+                type="button"
+                onClick={onDuplicateAccountClose}
+                className="min-h-11 w-full rounded-xl border border-white/15 bg-white/5 px-4 py-3 text-sm font-semibold text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+              >
+                Use a different email
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

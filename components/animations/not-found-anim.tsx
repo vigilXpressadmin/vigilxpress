@@ -5,6 +5,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, Home } from 'lucide-react';
+import { SITE } from '@/lib/site';
 
 const RUNNER_SVGS = [
   '/animations/runner-1.svg',
@@ -218,10 +219,12 @@ export function NotFoundAnimation() {
           aria-hidden="true"
         >
           {RUNNER_SVGS.map((src, i) => (
-            <img
+            <Image
               key={src}
               src={src}
               alt=""
+              width={96}
+              height={96}
               className="runner-figure absolute bottom-0 left-0 w-24 h-24 opacity-0 drop-shadow-[0_4px_12px_rgba(255,107,26,0.3)]"
             />
           ))}
@@ -242,7 +245,7 @@ export function NotFoundAnimation() {
           >
             <Image
               src="/assets/logo.png"
-              alt="VigilXpress logo"
+              alt={SITE.name}
               width={48}
               height={48}
               priority

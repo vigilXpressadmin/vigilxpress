@@ -15,6 +15,9 @@ export default function CartPage() {
     serviceFeeKobo,
     totalKobo,
     merchantGroups,
+    pricingLoading,
+    pricingError,
+    retryPricing,
     updateQty,
     removeItem,
     clear,
@@ -43,7 +46,7 @@ export default function CartPage() {
             {itemCount > 0
               ? `${itemCount} ${itemCount === 1 ? 'item' : 'items'} from ${merchantGroups.length} ${
                   merchantGroups.length === 1 ? 'kitchen' : 'different kitchens'
-                } across Abeokuta.`
+                } in your cart.`
               : 'Your cart is currently empty.'}
           </p>
         </div>
@@ -67,7 +70,7 @@ export default function CartPage() {
           </div>
           <h2 className="text-xl font-bold text-ink">Your cart is empty</h2>
           <p className="mt-2 text-sm text-neutral-500 max-w-sm mx-auto leading-relaxed">
-            Explore verified local kitchens and grocery stores in Abeokuta to order hot meals and daily essentials.
+            Browse local kitchens and stores in Ikenne, Sagamu, Ilisan, Iperu and Odogbolu.
           </p>
           <div className="mt-6 flex justify-center">
             <Link href="/stores" className="btn-primary">
@@ -166,7 +169,7 @@ export default function CartPage() {
             <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-900 text-xs font-medium flex items-center gap-3">
               <ShieldCheck size={20} className="text-amber-600 shrink-0" />
               <span>
-                <strong>Vigil Handover Promise:</strong> Pay securely with Paystack. Your delivery PIN will be generated and shown to you. Hand over the PIN only when the rider delivers your package.
+                <strong>Secure PIN handover:</strong> Pay securely with Paystack. Your delivery PIN will be generated and shown to you. Share it only when the rider hands over your order.
               </span>
             </div>
           </div>
@@ -185,10 +188,12 @@ export default function CartPage() {
                 <div>
                   <span>Delivery Fee</span>
                   <small className="block text-[11px] text-neutral-400">
-                    {merchantGroups.length} {merchantGroups.length === 1 ? 'kitchen' : 'kitchens'} × ₦800
+                    One delivery fee for this order
                   </small>
                 </div>
-                <strong className="text-ink">{formatKobo(estimatedDeliveryFeeKobo)}</strong>
+                <strong className="text-ink">
+                  {pricingLoading ? 'Loading…' : pricingError ? 'Fees are shown at checkout' : formatKobo(estimatedDeliveryFeeKobo)}
+                </strong>
               </div>
 
               <div className="flex justify-between">
@@ -196,24 +201,39 @@ export default function CartPage() {
                   <span>Service &amp; Technology Fee</span>
                   <small className="block text-[11px] text-neutral-400">Fixed platform fee</small>
                 </div>
-                <strong className="text-ink">{formatKobo(serviceFeeKobo)}</strong>
+                <strong className="text-ink">
+                  {pricingLoading ? 'Loading…' : pricingError ? 'Fees are shown at checkout' : formatKobo(serviceFeeKobo)}
+                </strong>
               </div>
             </div>
 
             <div className="flex justify-between items-baseline pt-1">
               <span className="font-extrabold text-base text-ink">Estimated Total</span>
-              <strong className="font-black text-2xl text-brand-600">
-                {formatKobo(totalKobo)}
+              <strong className="font-black text-xl text-brand-600 text-right">
+                {pricingLoading ? 'Loading…' : pricingError ? 'Fees are shown at checkout' : formatKobo(totalKobo)}
               </strong>
             </div>
+            {pricingLoading && <p className="text-sm text-neutral-500">Loading current fees…</p>}
+            {pricingError && (
+              <div role="alert" className="space-y-2 text-sm text-amber-900">
+                <p>{pricingError}</p>
+                <button type="button" onClick={retryPricing} className="font-bold underline underline-offset-2">
+                  Retry fee loading
+                </button>
+              </div>
+            )}
 
             <p className="text-[12px] text-neutral-500 leading-snug">
               Fees are guaranteed transparent with no hidden surcharges. Final payment is authorized through Paystack.
             </p>
 
             <Link
-              href="/checkout"
-              className="btn-primary w-full py-3.5 shadow-md shadow-brand-500/20 no-underline"
+              aria-disabled={pricingLoading || Boolean(pricingError)}
+              tabIndex={pricingLoading || pricingError ? -1 : undefined}
+              href={pricingLoading || pricingError ? '/cart' : '/checkout'}
+              className={`btn-primary w-full py-3.5 shadow-md shadow-brand-500/20 no-underline ${
+                pricingLoading || pricingError ? 'pointer-events-none opacity-50' : ''
+              }`}
             >
               <span>Proceed to Checkout</span>
               <ArrowRight size={16} />
