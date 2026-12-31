@@ -230,9 +230,9 @@ export function Toggle({
       aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`relative inline-flex min-h-12 min-w-12 items-center rounded-full p-1 transition ${checked ? 'bg-green-700' : 'bg-neutral-400'} disabled:opacity-50`}
+      className={`relative inline-flex h-8 w-14 flex-none items-center rounded-full p-1 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${checked ? 'bg-brand-700' : 'bg-neutral-500'} disabled:cursor-not-allowed disabled:opacity-50`}
     >
-      <span className={`h-10 w-10 rounded-full bg-white shadow transition-transform ${checked ? 'translate-x-8' : 'translate-x-0'}`} />
+      <span className={`h-6 w-6 rounded-full bg-white shadow transition-transform ${checked ? 'translate-x-6' : 'translate-x-0'}`} />
     </button>
   );
 }

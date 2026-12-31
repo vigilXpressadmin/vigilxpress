@@ -42,7 +42,7 @@ export function DashboardShell({ role, children }: DashboardShellProps) {
     : role === 'rider'
       ? [
           { label: 'Jobs', href: '/rider/jobs', icon: Bike },
-          { label: 'Active', href: '/rider', icon: ShoppingBag },
+          { label: 'Active', href: '/rider/active', icon: ShoppingBag },
           { label: 'Earnings', href: '/rider/earnings', icon: Wallet },
           { label: 'Profile', href: '/rider/profile', icon: User },
         ]

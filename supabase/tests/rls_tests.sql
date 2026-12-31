@@ -635,6 +635,180 @@ select public.admin_set_account_status(
 );
 
 reset role;
+-- Phase 3: rider offers are private and serialized; onboarding and admin
+-- dispatch checks remain database-enforced.
+insert into auth.users (
+  id, aud, role, email, encrypted_password, email_confirmed_at,
+  created_at, updated_at, raw_app_meta_data, raw_user_meta_data
+)
+values
+  ('a1000000-0000-4000-8000-000000000008', 'authenticated', 'authenticated', 'rls-rider-b@example.invalid', '', now(), now(), now(), '{"provider":"email","providers":["email"]}', '{}'),
+  ('a1000000-0000-4000-8000-000000000009', 'authenticated', 'authenticated', 'rls-rider-pending@example.invalid', '', now(), now(), now(), '{"provider":"email","providers":["email"]}', '{}')
+on conflict (id) do nothing;
+
+insert into public.profiles (id, full_name, email)
+values
+  ('a1000000-0000-4000-8000-000000000008', 'RLS Rider B', 'rls-rider-b@example.invalid'),
+  ('a1000000-0000-4000-8000-000000000009', 'RLS Pending Rider', 'rls-rider-pending@example.invalid')
+on conflict (id) do update set full_name = excluded.full_name, email = excluded.email;
+
+insert into public.user_roles (user_id, role, status)
+values
+  ('a1000000-0000-4000-8000-000000000008', 'rider', 'active'),
+  ('a1000000-0000-4000-8000-000000000009', 'rider', 'active')
+on conflict (user_id, role) do update set status = excluded.status;
+
+do $$
+declare
+  v_area_id uuid;
+  v_zone_id uuid;
+begin
+  select id into v_area_id from public.service_areas where lower(city) = 'ikenne' and is_active limit 1;
+  select id into v_zone_id from public.delivery_zones where service_area_id = v_area_id and is_active limit 1;
+  if v_area_id is null or v_zone_id is null then
+    raise exception 'Phase 3 rider tests require an active Ikenne service area and delivery zone';
+  end if;
+
+  update public.riders
+  set service_area_id = v_area_id, plate_number = 'RLS-RIDER-A'
+  where user_id = 'a1000000-0000-4000-8000-000000000004';
+
+  insert into public.riders (id, user_id, approval_status, is_online, service_area_id, plate_number)
+  values
+    ('f4000000-0000-4000-8000-000000000008', 'a1000000-0000-4000-8000-000000000008', 'approved', true, v_area_id, 'RLS-RIDER-B'),
+    ('f4000000-0000-4000-8000-000000000009', 'a1000000-0000-4000-8000-000000000009', 'pending', false, v_area_id, 'RLS-PENDING')
+  on conflict (user_id) do update
+  set approval_status = excluded.approval_status,
+      is_online = excluded.is_online,
+      service_area_id = excluded.service_area_id,
+      plate_number = excluded.plate_number;
+
+  insert into public.order_groups (
+    id, customer_id, status, idempotency_key, delivery_address, payable_kobo,
+    currency, delivery_fee_kobo, service_fee_kobo
+  )
+  values
+    ('e1000000-0000-4000-8000-000000000101', 'a1000000-0000-4000-8000-000000000001', 'paid', 'rls-phase3-race', '{"city":"Ikenne","area":"Race Test","line1":"1 Race Road"}', 180000, 'NGN', 80000, 0),
+    ('e1000000-0000-4000-8000-000000000102', 'a1000000-0000-4000-8000-000000000001', 'paid', 'rls-phase3-pending', '{"city":"Ikenne","area":"Pending Test","line1":"2 Race Road"}', 180000, 'NGN', 80000, 0),
+    ('e1000000-0000-4000-8000-000000000103', 'a1000000-0000-4000-8000-000000000004', 'paid', 'rls-phase3-self-order', '{"city":"Ikenne","area":"Self Test","line1":"3 Race Road"}', 180000, 'NGN', 80000, 0);
+
+  insert into public.orders (id, order_group_id, merchant_id, store_id, status, subtotal_kobo)
+  values
+    ('f1000000-0000-4000-8000-000000000101', 'e1000000-0000-4000-8000-000000000101', 'b1000000-0000-4000-8000-000000000001', 'c1000000-0000-4000-8000-000000000001', 'ready_for_pickup', 100000),
+    ('f1000000-0000-4000-8000-000000000102', 'e1000000-0000-4000-8000-000000000102', 'b1000000-0000-4000-8000-000000000001', 'c1000000-0000-4000-8000-000000000001', 'ready_for_pickup', 100000),
+    ('f1000000-0000-4000-8000-000000000103', 'e1000000-0000-4000-8000-000000000103', 'b1000000-0000-4000-8000-000000000001', 'c1000000-0000-4000-8000-000000000001', 'ready_for_pickup', 100000);
+
+  insert into public.delivery_jobs (id, order_group_id, status, delivery_zone_id, delivery_fee_kobo)
+  values
+    ('f5000000-0000-4000-8000-000000000101', 'e1000000-0000-4000-8000-000000000101', 'pending_assignment', v_zone_id, 80000),
+    ('f5000000-0000-4000-8000-000000000102', 'e1000000-0000-4000-8000-000000000102', 'pending_assignment', v_zone_id, 80000),
+    ('f5000000-0000-4000-8000-000000000103', 'e1000000-0000-4000-8000-000000000103', 'pending_assignment', v_zone_id, 80000);
+
+  insert into public.delivery_assignments (delivery_job_id, rider_id, status)
+  values ('f5000000-0000-4000-8000-000000000102', 'f4000000-0000-4000-8000-000000000009', 'offered');
+end;
+$$;
+
+insert into public.rider_documents (rider_id, type, storage_path, status)
+values ('f4000000-0000-4000-8000-000000000008', 'identity', 'a1000000-0000-4000-8000-000000000008/identity/rls-test.webp', 'pending');
+
+select set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000005', true);
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
+set local role authenticated;
+do $$
+begin
+  perform public.admin_set_rider_status('f4000000-0000-4000-8000-000000000001', 'active', 'Phase 3 test setup');
+  perform public.admin_assign_rider('f1000000-0000-4000-8000-000000000101', 'f4000000-0000-4000-8000-000000000001');
+  perform public.admin_assign_rider('f1000000-0000-4000-8000-000000000101', 'f4000000-0000-4000-8000-000000000008');
+
+  begin
+    perform public.admin_assign_rider('f1000000-0000-4000-8000-000000000103', 'f4000000-0000-4000-8000-000000000001');
+    raise exception 'Admin assigned a rider to their own customer order';
+  exception when insufficient_privilege then null;
+  end;
+end;
+$$;
+
+select set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000004', true);
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000004","role":"authenticated"}', true);
+set local role authenticated;
+do $$
+declare
+  v_assignment public.delivery_assignments%rowtype;
+begin
+  if not public.set_rider_availability(true) then
+    raise exception 'Approved rider could not go online for the race fixture';
+  end if;
+  v_assignment := public.accept_delivery_offer('f5000000-0000-4000-8000-000000000101');
+  if v_assignment.status <> 'accepted' then
+    raise exception 'First rider did not win the open offer';
+  end if;
+  if (select count(*) from public.rider_get_earnings()) <> 0 then
+    raise exception 'Rider saw earnings before a delivery completed';
+  end if;
+end;
+$$;
+
+select set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000008', true);
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000008","role":"authenticated"}', true);
+do $$
+begin
+  if (select count(*) from public.user_roles where user_id = 'a1000000-0000-4000-8000-000000000008' and role = 'rider') <> 1 then
+    raise exception 'Rider cannot read their own rider role status';
+  end if;
+  if (select count(*) from public.user_roles where user_id = 'a1000000-0000-4000-8000-000000000009' and role = 'rider') <> 0 then
+    raise exception 'Rider can read another user role status';
+  end if;
+  if (select count(*) from public.delivery_assignments where delivery_job_id = 'f5000000-0000-4000-8000-000000000101') <> 0 then
+    raise exception 'Losing rider can see another rider''s assignment';
+  end if;
+  if (select count(*) from public.delivery_jobs where id = 'f5000000-0000-4000-8000-000000000101') <> 0 then
+    raise exception 'Losing rider can see another rider''s job';
+  end if;
+  if (select count(*) from public.rider_documents where rider_id = 'f4000000-0000-4000-8000-000000000008') <> 0 then
+    raise exception 'Rider can read another rider''s documents';
+  end if;
+  begin
+    perform public.accept_delivery_offer('f5000000-0000-4000-8000-000000000101');
+    raise exception 'Second rider accepted a job after another rider won';
+  exception when sqlstate 'P0002' then null;
+  end;
+  if (select count(*) from public.rider_get_earnings()) <> 0 then
+    raise exception 'Rider saw another rider''s earnings';
+  end if;
+end;
+$$;
+
+select set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000009', true);
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000009","role":"authenticated"}', true);
+do $$
+begin
+  begin
+    perform public.set_rider_availability(true);
+    raise exception 'Unapproved rider went online';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.accept_delivery_offer('f5000000-0000-4000-8000-000000000102');
+    raise exception 'Unapproved rider accepted an offer';
+  exception when insufficient_privilege then null;
+  end;
+end;
+$$;
+
+select set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000001', true);
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+do $$
+begin
+  begin
+    perform public.admin_set_rider_status('f4000000-0000-4000-8000-000000000008', 'suspended', 'Non-admin denial test');
+    raise exception 'Non-admin called rider status RPC';
+  exception when insufficient_privilege then null;
+  end;
+end;
+$$;
+
+reset role;
 do $$
 begin
   if not exists (

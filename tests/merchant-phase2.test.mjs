@@ -265,6 +265,11 @@ test('environment check accepts either public Supabase key and only reports miss
   const buildCheck = read('scripts/check-build-env.mjs');
   assert.match(buildCheck, /VERCEL_ENV === 'preview'/);
   assert.match(buildCheck, /Preview build is continuing/);
+  assert.match(buildCheck, /else\s*\{\s*console\.log\('✓ Pre-build environment verification passed: Supabase credentials detected\.'\);\s*\}/);
+  assert.equal((buildCheck.match(/Supabase credentials detected/g) || []).length, 1);
+
+  assert.equal(packageJson.engines.node, '22.x');
+  assert.equal(JSON.parse(read('package-lock.json')).packages[''].engines.node, '22.x');
 });
 
 test('DEV order seed is clearly guarded and creates a fresh paid attention order with an item', () => {

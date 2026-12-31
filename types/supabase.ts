@@ -40,6 +40,23 @@ export interface Database {
       riders: Table<{ id: string; user_id: string; approval_status: string; is_online: boolean; service_area_id?: string | null } & Record<string, unknown>>;
       delivery_jobs: Table<{ id: string; order_group_id: string; status: string; delivery_zone_id?: string | null; delivery_fee_kobo?: number } & Record<string, unknown>>;
       delivery_assignments: Table<{ id: string; delivery_job_id: string; rider_id: string; status: string } & Record<string, unknown>>;
+      rider_bank_accounts: Table<{
+        rider_id: string;
+        bank_name: string;
+        bank_code: string | null;
+        account_number: string;
+        account_name: string;
+        created_at: string;
+        updated_at: string;
+      } & Record<string, unknown>>;
+      rider_documents: Table<{
+        id: string;
+        rider_id: string;
+        type: string;
+        storage_path: string;
+        status: string;
+        created_at: string;
+      } & Record<string, unknown>>;
     };
     Views: { [_ in never]: never };
     Functions: {
@@ -97,6 +114,73 @@ export interface Database {
       admin_review_partner_application: {
         Args: { p_application_id: string; p_decision: string; p_reason: string };
         Returns: undefined;
+      };
+      submit_rider_onboarding: {
+        Args: {
+          p_full_name: string;
+          p_phone: string;
+          p_town: string;
+          p_plate_number: string;
+          p_bank_name: string;
+          p_bank_code: string | null;
+          p_account_number: string;
+          p_account_name: string;
+          p_documents: Json;
+        };
+        Returns: Json;
+      };
+      accept_delivery_offer: {
+        Args: { p_delivery_job_id: string };
+        Returns: { id: string; delivery_job_id: string; rider_id: string; status: string; offered_at: string; responded_at: string | null };
+      };
+      decline_delivery_offer: {
+        Args: { p_delivery_job_id: string };
+        Returns: { id: string; delivery_job_id: string; rider_id: string; status: string; offered_at: string; responded_at: string | null };
+      };
+      transition_order: {
+        Args: { p_order_id: string; p_to_status: string; p_metadata?: Json };
+        Returns: Order;
+      };
+      verify_delivery_pin: {
+        Args: { p_order_id: string; p_pin: string };
+        Returns: Json;
+      };
+      admin_assign_rider: {
+        Args: { p_order_id: string; p_rider_id: string };
+        Returns: { id: string; delivery_job_id: string; rider_id: string; status: string; offered_at: string; responded_at: string | null };
+      };
+      admin_set_rider_status: {
+        Args: { p_rider_id: string; p_status: string; p_reason: string };
+        Returns: undefined;
+      };
+      admin_mark_paid_by_transfer: {
+        Args: { p_order_id: string; p_reference: string; p_note: string };
+        Returns: string;
+      };
+      rider_get_earnings: {
+        Args: Record<PropertyKey, never>;
+        Returns: { id: string; order_id: string | null; amount_kobo: number; currency: string; created_at: string }[];
+      };
+      rider_get_delivery_offer_summary: {
+        Args: { p_delivery_job_id: string };
+        Returns: {
+          feeKobo: number;
+          distance: string;
+          pickupName: string;
+          pickupArea: string;
+          dropoffArea: string;
+        };
+      };
+      rider_get_delivery_contacts: {
+        Args: { p_delivery_job_id: string };
+        Returns: {
+          customer: { name: string | null; phone: string | null };
+          merchants: { name: string; phone: string | null; whatsapp: string | null }[];
+        };
+      };
+      update_rider_location: {
+        Args: { p_latitude: number; p_longitude: number };
+        Returns: string | null;
       };
     };
     Enums: { [_ in never]: never };

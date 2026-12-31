@@ -52,6 +52,6 @@ For local builds:
 
   console.error('\n' + errorMessage + '\n');
   process.exit(1);
+} else {
+  console.log('✓ Pre-build environment verification passed: Supabase credentials detected.');
 }
-
-console.log('✓ Pre-build environment verification passed: Supabase credentials detected.');

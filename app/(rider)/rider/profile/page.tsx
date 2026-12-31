@@ -1,10 +1,9 @@
-import React from 'react';
-import { ProfileForm } from '@/components/dashboard/profile-form';
+import { RiderOnboardingPanel } from '@/components/rider/rider-onboarding-panel';
 
 export const metadata = {
   title: 'Rider Profile',
 };
 
 export default function RiderProfilePage() {
-  return <ProfileForm role="rider" />;
+  return <RiderOnboardingPanel />;
 }

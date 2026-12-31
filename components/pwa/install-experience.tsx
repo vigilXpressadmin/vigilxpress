@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
-import { Download, Wifi, WifiOff } from 'lucide-react';
+import { Download, Wifi, WifiOff, X } from 'lucide-react';
 
 interface DeferredInstallPrompt extends Event {
   prompt: () => Promise<void>;
@@ -22,15 +22,23 @@ export function InstallExperience({
   const [installPrompt, setInstallPrompt] = useState<DeferredInstallPrompt | null>(null);
   const [isIOS, setIsIOS] = useState(false);
   const [installed, setInstalled] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
   const [offline, setOffline] = useState(false);
   const [reconnecting, setReconnecting] = useState(false);
   const [showInstructions, setShowInstructions] = useState(false);
+  const installDismissKey = `vigilxpress:install-dismissed:${workerUrl}`;
+  const fixedInstallPrompt = pathname.startsWith('/rider') || pathname.startsWith('/merchant');
 
   useEffect(() => {
     const routePath = window.location.pathname;
     const partnerApp = routePath.startsWith('/merchant') || routePath.startsWith('/rider');
     setIsPartnerApp(partnerApp);
     setMounted(true);
+    try {
+      setDismissed(window.localStorage.getItem(installDismissKey) === 'true');
+    } catch (error) {
+      console.warn('Unable to read install prompt preference:', error);
+    }
     if (workerUrl === '/sw.js' && routePath.startsWith('/merchant')) {
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.register('/merchant/sw.js', { scope: '/merchant/' })
@@ -47,7 +55,6 @@ export function InstallExperience({
     setOffline(!navigator.onLine);
 
     const handleInstallPrompt = (event: Event) => {
-      if (partnerApp) return;
       event.preventDefault();
       setInstallPrompt(event as DeferredInstallPrompt);
     };
@@ -55,6 +62,12 @@ export function InstallExperience({
       setInstalled(true);
       setInstallPrompt(null);
       setShowInstructions(false);
+      setDismissed(true);
+      try {
+        window.localStorage.setItem(installDismissKey, 'true');
+      } catch (error) {
+        console.warn('Unable to save install prompt preference:', error);
+      }
     };
     const handleOffline = () => {
       setOffline(true);
@@ -82,7 +95,16 @@ export function InstallExperience({
       window.removeEventListener('offline', handleOffline);
       window.removeEventListener('online', handleOnline);
     };
-  }, [appName, pathname, workerUrl]);
+  }, [appName, installDismissKey, pathname, workerUrl]);
+
+  function dismissInstallPrompt() {
+    setDismissed(true);
+    try {
+      window.localStorage.setItem(installDismissKey, 'true');
+    } catch (error) {
+      console.warn('Unable to save install prompt preference:', error);
+    }
+  }
 
   async function handleInstall() {
     if (installPrompt) {
@@ -101,13 +123,9 @@ export function InstallExperience({
   return (
     <>
       {offline && (
-        <div className="fixed inset-0 z-[70] grid place-items-center bg-soft/95 p-6 text-center backdrop-blur-sm" role="status" aria-live="polite">
-          <div className="max-w-sm">
-            <WifiOff size={36} className="mx-auto text-brand-700" />
-            <h2 className="mt-4 text-2xl font-bold">You&apos;re offline</h2>
-            <p className="mt-2 text-sm text-neutral-700">Saved app files are available. Reconnect to load account details and live updates.</p>
-            <button type="button" className="btn-primary mt-5 min-h-12" onClick={() => window.location.reload()}>Try again</button>
-          </div>
+        <div className="fixed left-3 right-3 top-3 z-[70] mx-auto flex min-h-12 max-w-lg items-center gap-3 rounded-xl border border-amber-700/20 bg-amber-50 px-4 py-3 text-sm text-amber-950 shadow-lg" role="status" aria-live="polite">
+          <WifiOff size={18} className="flex-none text-amber-800" />
+          <span>You&apos;re offline. Some actions are unavailable until you reconnect.</span>
         </div>
       )}
       {!offline && reconnecting && (
@@ -115,15 +133,25 @@ export function InstallExperience({
           <Wifi size={17} /> You&apos;re back online
         </div>
       )}
-      {!isPartnerApp && !installed && (
-        <aside className="fixed inset-x-3 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-lg flex-wrap items-center justify-between gap-2 rounded-2xl border border-line bg-white p-3 shadow-xl md:bottom-4">
+      {!installed && !dismissed && (
+        <aside className={`${fixedInstallPrompt ? 'fixed inset-x-3 bottom-[calc(7.5rem+env(safe-area-inset-bottom))] z-40' : 'relative mx-3 my-4'} mx-auto flex max-w-lg flex-wrap items-center justify-between gap-2 rounded-2xl border border-line bg-white p-3 shadow-xl`}>
           <div>
             <p className="text-sm font-bold">Install {appName}</p>
             {isIOS && <p className="text-xs text-neutral-600">Open Share, then choose Add to Home Screen.</p>}
           </div>
-          <button type="button" className="btn-primary min-h-12 px-4 text-sm" onClick={handleInstall}>
-            <Download size={17} /> {installPrompt ? 'Install' : isIOS ? 'How to install' : 'Install app'}
-          </button>
+          <div className="flex items-center gap-1">
+            <button type="button" className="btn-primary min-h-12 px-4 text-sm" onClick={handleInstall}>
+              <Download size={17} /> {installPrompt ? 'Install' : isIOS ? 'How to install' : 'Install app'}
+            </button>
+            <button
+              type="button"
+              className="grid h-12 w-12 place-items-center rounded-xl text-neutral-700 hover:bg-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+              onClick={dismissInstallPrompt}
+              aria-label={`Dismiss install prompt for ${appName}`}
+            >
+              <X size={18} />
+            </button>
+          </div>
           {showInstructions && (
             <p className="basis-full text-sm text-neutral-700" role="status">
               {isIOS

@@ -350,11 +350,12 @@ export function MerchantMenuManager() {
 
       {/* Category filter chips */}
       {products.length > 0 && (
-        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={() => setSelectedCategoryId('all')}
-            className={`min-h-10 w-full rounded-full px-3 text-center text-xs font-bold border transition ${
+            aria-pressed={selectedCategoryId === 'all'}
+            className={`min-h-12 max-w-full rounded-full px-3 py-2 text-left text-xs font-bold border transition ${
               selectedCategoryId === 'all'
                 ? 'bg-ink text-white border-ink'
                 : 'bg-white text-neutral-700 border-line hover:bg-soft'
@@ -367,13 +368,15 @@ export function MerchantMenuManager() {
               key={cat.id}
               type="button"
               onClick={() => setSelectedCategoryId(cat.id)}
-              className={`min-h-10 w-full rounded-full px-3 text-center text-xs font-bold border transition sm:w-auto ${
+              aria-pressed={selectedCategoryId === cat.id}
+              className={`min-h-12 max-w-full rounded-full px-3 py-2 text-left text-xs font-bold border transition ${
                 selectedCategoryId === cat.id
                   ? 'bg-ink text-white border-ink'
                   : 'bg-white text-neutral-700 border-line hover:bg-soft'
               }`}
             >
-              {cat.name} ({products.filter((p) => p.category_id === cat.id).length})
+              <span className="break-words">{cat.name}</span>
+              <span aria-hidden="true"> ({products.filter((p) => p.category_id === cat.id).length})</span>
             </button>
           ))}
         </div>

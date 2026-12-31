@@ -1,75 +1,120 @@
 'use client';
 
-import React from 'react';
-import { Wallet, CheckCircle2, TrendingUp, AlertCircle, Clock } from 'lucide-react';
-import { StatCard } from '@/components/dashboard/stat-card';
-import { ActivityFeed, type ActivityItem } from '@/components/dashboard/activity-feed';
+import { useCallback, useEffect, useState } from 'react';
+import { AlertCircle, CalendarDays, CircleDollarSign } from 'lucide-react';
 import { formatKobo } from '@/lib/shared/money';
-import { useUserSession } from '@/lib/auth/use-user-session';
-import { useRoleDashboardData } from '@/lib/dashboard/use-role-dashboard-data';
+
+interface RiderEarnings {
+  todayKobo: number;
+  weekKobo: number;
+  monthKobo: number;
+  entries: Array<{
+    id: string;
+    order_id: string | null;
+    amount_kobo: number;
+    currency: string;
+    created_at: string;
+  }>;
+}
 
 export default function RiderEarningsPage() {
-  const earningsActivity: ActivityItem[] = [];
-  const { user } = useUserSession();
-  const { data: roleData } = useRoleDashboardData(user);
+  const [data, setData] = useState<RiderEarnings | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  const availableBalance = roleData?.formattedBalance ?? formatKobo(0);
+  const loadEarnings = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const response = await fetch('/api/rider/earnings');
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || 'Could not load earnings right now.');
+      setData(payload);
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : 'Could not load earnings right now.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadEarnings();
+  }, [loadEarnings]);
 
   return (
-    <div className="space-y-8">
-      <div>
-        <h1 className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">
-          Earnings & Payouts
-        </h1>
-        <p className="mt-1 text-sm text-neutral-600">
-          Track completed delivery trip payouts, customer tips, and cleared ledger balances.
-        </p>
-      </div>
+    <div className="space-y-6 pb-24">
+      <header>
+        <h1 className="text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">Earnings</h1>
+        <p className="mt-1 text-sm text-neutral-600">Your delivery earnings from completed orders.</p>
+        <button type="button" className="btn-secondary mt-3 min-h-12" disabled={loading} onClick={() => void loadEarnings()}>
+          Refresh earnings
+        </button>
+      </header>
 
-      {/* KPI Stats */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          icon={Wallet}
-          label="Available Balance"
-          value={availableBalance}
-          caption="Cleared for settlement"
-        />
-        <StatCard
-          icon={CheckCircle2}
-          label="Completed Trips"
-          value="0"
-          caption="Verified PIN dropoffs"
-        />
-        <StatCard
-          icon={TrendingUp}
-          label="Tips & Bonuses"
-          value={formatKobo(0)}
-          caption="100% rider kept"
-        />
-        <StatCard
-          icon={Clock}
-          label="Pending Trips"
-          value="0"
-          caption="In-transit deliveries"
-        />
-      </div>
+      {error ? (
+        <div className="rounded-2xl border border-red-200 bg-red-50 p-4" role="alert">
+          <div className="flex items-start gap-3">
+            <AlertCircle className="mt-0.5 flex-none text-red-700" size={20} />
+            <div className="flex-1">
+              <p className="font-bold text-red-950">Earnings unavailable</p>
+              <p className="mt-1 text-sm text-red-900">{error}</p>
+              <button type="button" className="btn-secondary mt-3 min-h-12" onClick={() => void loadEarnings()}>
+                Retry
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : loading ? (
+        <div className="grid gap-3 sm:grid-cols-3" aria-label="Loading earnings">
+          {[0, 1, 2].map((item) => <div key={item} className="h-28 animate-pulse rounded-2xl bg-soft" />)}
+        </div>
+      ) : (
+        <>
+          <section className="grid gap-3 sm:grid-cols-3" aria-label="Earnings totals">
+            {[
+              { label: 'Today', value: data?.todayKobo ?? 0 },
+              { label: 'This week', value: data?.weekKobo ?? 0 },
+              { label: 'This month', value: data?.monthKobo ?? 0 },
+            ].map((item) => (
+              <article key={item.label} className="rounded-2xl border border-line bg-white p-4 shadow-sm">
+                <p className="text-sm font-semibold text-neutral-600">{item.label}</p>
+                <p className="mt-2 text-2xl font-extrabold text-ink">{formatKobo(item.value)}</p>
+              </article>
+            ))}
+          </section>
 
-      <div className="flex items-start gap-3 p-4 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-800 text-xs">
-        <AlertCircle size={16} className="text-amber-600 flex-none mt-0.5" />
-        <p>
-          Rider earnings are credited into internal ledger accounts upon delivery PIN validation.
-          Bank payout disbursements require administrative settlement clearance.
-        </p>
-      </div>
-
-      {/* Activity Feed */}
-      <div className="max-w-2xl">
-        <ActivityFeed
-          title="Recent Trip & Payout Activity"
-          items={earningsActivity}
-          emptyMessage="No payout or delivery earnings activity recorded yet."
-        />
-      </div>
+          <section className="rounded-2xl border border-line bg-white p-4 shadow-sm">
+            <h2 className="flex items-center gap-2 text-lg font-bold text-ink">
+              <CalendarDays size={19} /> Delivery earnings
+            </h2>
+            {!data?.entries.length ? (
+              <div className="py-8 text-center">
+                <CircleDollarSign className="mx-auto text-neutral-500" size={28} />
+                <p className="mt-3 font-semibold text-ink">No delivery earnings yet</p>
+                <p className="mt-1 text-sm text-neutral-600">Your completed deliveries will appear here.</p>
+              </div>
+            ) : (
+              <ul className="mt-3 divide-y divide-line">
+                {data.entries.map((entry) => (
+                  <li key={entry.id} className="flex items-center justify-between gap-4 py-3">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-ink">Delivery {entry.order_id?.slice(0, 8) || 'completed'}</p>
+                      <p className="text-sm text-neutral-600">
+                        {new Intl.DateTimeFormat('en-NG', {
+                          dateStyle: 'medium',
+                          timeStyle: 'short',
+                          timeZone: 'Africa/Lagos',
+                        }).format(new Date(entry.created_at))}
+                      </p>
+                    </div>
+                    <p className="flex-none font-bold text-ink">{formatKobo(entry.amount_kobo)}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </>
+      )}
     </div>
   );
 }
