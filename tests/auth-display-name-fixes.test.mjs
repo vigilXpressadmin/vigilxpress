@@ -50,7 +50,7 @@ test('components/dashboard/topbar.tsx uses shared useUserSession signOut and pre
   const topbar = fs.readFileSync(path.join(root, 'components/dashboard/topbar.tsx'), 'utf8');
 
   assert.ok(topbar.includes("import { useUserSession } from '@/lib/auth/use-user-session';"), 'Topbar imports useUserSession');
-  assert.ok(topbar.includes('const { signOut } = useUserSession();'), 'Topbar retrieves shared signOut');
+  assert.match(topbar, /const\s*\{[^}]*\bsignOut\b[^}]*\}\s*=\s*useUserSession\(\);/, 'Topbar retrieves shared signOut');
   assert.ok(!topbar.includes('createClient'), 'Topbar does not create standalone client for logout');
   assert.ok(topbar.includes('isLoggingOut'), 'Topbar has isLoggingOut guard state');
   assert.ok(topbar.includes('disabled={isLoggingOut}'), 'Logout button disabled during logout operation');
@@ -80,7 +80,7 @@ test('components/dashboard/profile-form.tsx updates shared session name after co
   const profileForm = fs.readFileSync(path.join(root, 'components/dashboard/profile-form.tsx'), 'utf8');
 
   assert.ok(profileForm.includes("import { updateSessionUserName } from '@/lib/auth/use-user-session';"), 'ProfileForm imports updateSessionUserName');
-  assert.ok(profileForm.includes('if (error) {\n        throw error;\n      }'), 'ProfileForm checks error before updating shared state');
+  assert.match(profileForm, /if \(error\) \{\s*throw error;\s*\}/, 'ProfileForm checks error before updating shared state');
   assert.ok(profileForm.includes('updateSessionUserName(trimmedName);'), 'ProfileForm updates shared session name with confirmed saved value');
 });
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { getRoleDestination, getRoleLabel, type UserRole } from '@/lib/auth/roles';
 import { useUserSession } from '@/lib/auth/use-user-session';
@@ -15,7 +15,7 @@ const ROLE_ICONS: Partial<Record<UserRole, typeof ShoppingBag>> = {
   merchant_staff: Store,
 };
 
-export default function ContinuePage() {
+function ContinuePageContent() {
   const { user, loading, refreshUser, signOut } = useUserSession();
   const router = useRouter();
   const params = useSearchParams();
@@ -139,5 +139,13 @@ export default function ContinuePage() {
         )}
       </section>
     </main>
+  );
+}
+
+export default function ContinuePage() {
+  return (
+    <Suspense fallback={null}>
+      <ContinuePageContent />
+    </Suspense>
   );
 }

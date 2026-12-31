@@ -53,19 +53,19 @@ export function roleErrorResponse(error: unknown) {
   if (error instanceof RoleAuthorizationError) {
     return Response.json({ error: error.message }, { status: error.status });
   }
-
-  export async function requirePageRole(
-    requiredRole: RequiredRole | readonly RequiredRole[],
-    pathname: string
-  ) {
-    try {
-      return await requireRole(requiredRole);
-    } catch (error) {
-      if (!(error instanceof RoleAuthorizationError)) throw error;
-      if (error.status === 401) redirect(`/login?next=${encodeURIComponent(pathname)}`);
-      if (error.status === 403) redirect('/continue');
-      throw error;
-    }
-  }
   return null;
+}
+
+export async function requirePageRole(
+  requiredRole: RequiredRole | readonly RequiredRole[],
+  pathname: string
+) {
+  try {
+    return await requireRole(requiredRole);
+  } catch (error) {
+    if (!(error instanceof RoleAuthorizationError)) throw error;
+    if (error.status === 401) redirect(`/login?next=${encodeURIComponent(pathname)}`);
+    if (error.status === 403) redirect('/continue');
+    throw error;
+  }
 }
