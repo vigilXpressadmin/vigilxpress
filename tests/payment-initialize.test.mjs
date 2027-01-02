@@ -128,7 +128,8 @@ test('verify rejects amount and currency mismatches before payment success proce
   const webhook = read('app/api/payments/webhook/route.ts');
   assert.match(verify, /matchesPaymentDetails\(payment, gatewayBody\.data\)/);
   assert.match(verify, /mark_payment_success/);
-  assert.match(webhook, /matchesVerifiedPayment/);
+  assert.match(webhook, /getVerifiedPaymentMismatch/);
+  assert.match(webhook, /getPaystackRequestedAmount/);
   assert.match(webhook, /mark_payment_success/);
 });
 

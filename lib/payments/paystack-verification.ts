@@ -1,11 +1,15 @@
 import 'server-only';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { matchesPaymentDetails } from '@/lib/payments/payment-security.mjs';
+import {
+  getPaystackRequestedAmount,
+  matchesPaymentDetails,
+} from '@/lib/payments/payment-security.mjs';
 
 type PaystackVerification = {
   status: string;
   reference: string;
   amount: number;
+  requested_amount?: number | null;
   currency: string;
   paid_at?: string;
 };
@@ -101,13 +105,13 @@ export async function verifyStoredPayment(
       status,
       orderId: payment.order_group_id,
       reference: payment.reference,
-      amountKobo: gatewayBody.data.amount,
+      amountKobo: getPaystackRequestedAmount(gatewayBody.data),
     };
   }
 
   const { error: successError } = await admin.rpc('mark_payment_success', {
     p_reference: payment.reference,
-    p_amount_kobo: gatewayBody.data.amount,
+    p_amount_kobo: getPaystackRequestedAmount(gatewayBody.data),
     p_currency: gatewayBody.data.currency,
     p_provider_event_id: `verify:${payment.reference}`,
     p_payload: gatewayBody.data,
@@ -125,7 +129,7 @@ export async function verifyStoredPayment(
     status: 'paid' as const,
     orderId: payment.order_group_id,
     reference: payment.reference,
-    amountKobo: gatewayBody.data.amount,
+    amountKobo: getPaystackRequestedAmount(gatewayBody.data),
     paidAt: gatewayBody.data.paid_at,
     deliveryPin: pin,
     message: 'Payment verified and recorded.',
