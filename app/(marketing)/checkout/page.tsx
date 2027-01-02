@@ -48,11 +48,13 @@ export default function CheckoutPage() {
   const [user, setUser] = useState<{ id: string; email?: string } | null>(null);
   const [loadingAuth, setLoadingAuth] = useState(true);
   const [orderGroupId, setOrderGroupId] = useState<string | null>(null);
+  const [retryOrderGroupId, setRetryOrderGroupId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState('');
-  const [submissionError, setSubmissionError] = useState<
-    'timeout' | 'signin' | 'gateway' | null
-  >(null);
+  const [submissionError, setSubmissionError] = useState<{
+    message: string;
+    retryable: boolean;
+  } | null>(null);
   const [paymentSuccess, setPaymentSuccess] = useState(false);
   const submissionInFlight = useRef(false);
 
@@ -174,7 +176,10 @@ export default function CheckoutPage() {
       } = authResult;
 
       if (authError || !currentUser?.email) {
-        setSubmissionError('signin');
+        setSubmissionError({
+          message: 'We could not confirm your sign-in. Refresh the page and try again.',
+          retryable: false,
+        });
         return;
       }
 
@@ -186,6 +191,7 @@ export default function CheckoutPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           address,
+          orderGroupId: retryOrderGroupId || undefined,
           items: items.map((item) => ({
             productId: item.productId,
             qty: item.qty,
@@ -201,12 +207,22 @@ export default function CheckoutPage() {
       const data = await res.json();
 
       if (!res.ok || !data.success || !data.orderGroupId) {
-        setSubmissionError(
-          res.status === 504 || data.error === 'payment_gateway_timeout' ? 'timeout' : 'gateway'
-        );
+        const retryable = data.retryable === true && data.code === 'PAYSTACK_UNREACHABLE';
+        if (retryable && typeof data.orderGroupId === 'string') {
+          setRetryOrderGroupId(data.orderGroupId);
+        } else {
+          setRetryOrderGroupId(null);
+        }
+        setSubmissionError({
+          message: typeof data.error === 'string'
+            ? data.error
+            : "We couldn't start checkout. Please contact support if this continues.",
+          retryable,
+        });
         return;
       }
 
+      setRetryOrderGroupId(null);
       setOrderGroupId(data.orderGroupId);
       setAccessCode(data.accessCode);
       setReference(data.reference);
@@ -214,11 +230,20 @@ export default function CheckoutPage() {
       showToast('Order created! Please complete payment below.', 'success');
     } catch (err: unknown) {
       if (controller.signal.aborted || (err instanceof Error && err.name === 'TimeoutError')) {
-        setSubmissionError('timeout');
+        setSubmissionError({
+          message: 'Payment setup took too long. Check your account before trying again to avoid a duplicate order.',
+          retryable: false,
+        });
       } else if (phase === 'auth') {
-        setSubmissionError('signin');
+        setSubmissionError({
+          message: 'We could not confirm your sign-in. Refresh the page and try again.',
+          retryable: false,
+        });
       } else {
-        setSubmissionError('gateway');
+        setSubmissionError({
+          message: "We couldn't start checkout. Please contact support if this continues.",
+          retryable: false,
+        });
       }
     } finally {
       window.clearTimeout(timeoutId);
@@ -459,22 +484,18 @@ export default function CheckoutPage() {
                       className="mt-0.5 shrink-0 text-amber-900"
                       aria-hidden="true"
                     />
-                    <p>
-                      {submissionError === 'timeout'
-                        ? 'Payment is taking longer than expected. Your cart is safe. Please try again.'
-                        : submissionError === 'signin'
-                          ? 'We could not confirm your sign-in. Refresh the page and try again.'
-                          : 'We could not reach the payment gateway. Please try again in a moment.'}
-                    </p>
+                    <p>{submissionError.message}</p>
                   </div>
-                  <GlassButton
-                    variant="ghost"
-                    className="mt-2 min-h-[44px] w-full"
-                    disabled={submitting || pricingLoading || Boolean(pricingError)}
-                    onClick={handleCreateOrder}
-                  >
-                    Try again
-                  </GlassButton>
+                  {submissionError.retryable && (
+                    <GlassButton
+                      variant="ghost"
+                      className="mt-2 min-h-[44px] w-full"
+                      disabled={submitting || pricingLoading || Boolean(pricingError)}
+                      onClick={handleCreateOrder}
+                    >
+                      Try again
+                    </GlassButton>
+                  )}
                 </div>
               )}
               {!orderGroupId ? (

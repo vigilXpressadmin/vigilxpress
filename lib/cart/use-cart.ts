@@ -87,8 +87,6 @@ export interface UseCartReturn {
 }
 
 export function useCart(): UseCartReturn {
-  initCartOnce();
-
   const [, setTick] = useState(0);
   const [pricing, setPricing] = useState<PricingSettings | null>(null);
   const [pricingLoading, setPricingLoading] = useState(true);
@@ -136,6 +134,7 @@ export function useCart(): UseCartReturn {
       }
     };
     window.addEventListener('storage', handleStorage);
+    handleUpdate();
 
     return () => {
       active = false;

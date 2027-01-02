@@ -1,0 +1,1 @@
+GRANT EXECUTE ON FUNCTION private.has_active_role(uuid, text) TO authenticated;

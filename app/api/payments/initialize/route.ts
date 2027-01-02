@@ -29,6 +29,60 @@ type PaystackInitResponse = {
   };
 };
 
+type PaymentFailure = {
+  code: string;
+  message: string;
+  status: number;
+};
+
+function mapCheckoutRpcFailure(message: string): PaymentFailure {
+  const normalized = message.toLowerCase();
+  if (normalized.includes('you cannot place an order at your own store')) {
+    return {
+      code: 'OWN_STORE',
+      message: "You can't order from your own store. Use a customer account.",
+      status: 403,
+    };
+  }
+  if (
+    normalized.includes('one or more cart items are unavailable')
+    || normalized.includes('cart has no eligible store items')
+  ) {
+    return {
+      code: 'ITEM_UNAVAILABLE',
+      message: 'One or more items in your cart are no longer available. Update your cart and try again.',
+      status: 409,
+    };
+  }
+  if (/store.{0,40}(closed|not open|not accepting orders)/.test(normalized)) {
+    return {
+      code: 'STORE_CLOSED',
+      message: 'This store is currently closed. Please choose another store or try again when it reopens.',
+      status: 409,
+    };
+  }
+  if (
+    normalized.includes('delivery fee')
+    || normalized.includes('service fee')
+    || normalized.includes('financial settings')
+  ) {
+    return {
+      code: 'FEES_UNAVAILABLE',
+      message: 'Delivery fees are currently unavailable. Please try again later.',
+      status: 503,
+    };
+  }
+  return {
+    code: 'PAYMENT_INITIALIZATION_FAILED',
+    message: "We couldn't start checkout. Please contact support if this continues.",
+    status: 500,
+  };
+}
+
+function logPaymentFailure(code: string) {
+  console.error(`[payments/initialize] ${code}`);
+}
+
 export async function POST(request: NextRequest) {
   try {
     const { user } = await requireRole('customer');
@@ -121,7 +175,15 @@ export async function POST(request: NextRequest) {
         })),
         p_distance_band: input.distanceBand,
       });
-      if (error) throw new Error(`Unable to create checkout order: ${error.message}`);
+      if (error) {
+        const failure = mapCheckoutRpcFailure(error.message);
+        logPaymentFailure(failure.code);
+        return NextResponse.json({
+          error: failure.message,
+          code: failure.code,
+          retryable: false,
+        }, { status: failure.status });
+      }
       const created = Array.isArray(data) ? data[0] : data;
       if (!created?.order_group_id || !created?.payment_id || !created?.reference) {
         throw new Error('Checkout order creation returned incomplete payment details.');
@@ -139,23 +201,40 @@ export async function POST(request: NextRequest) {
     }
 
     const callbackUrl = new URL('/account', siteUrl).toString();
-    const paystackResponse = await fetch('https://api.paystack.co/transaction/initialize', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${secret}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        email: user.email,
-        amount: payment.amount_kobo,
-        reference: payment.reference,
-        callback_url: callbackUrl,
-        currency: payment.currency,
-        metadata: { orderGroupId, customerId: user.id },
-      }),
-      signal: AbortSignal.timeout(12_000),
-    });
-    const paystack = await paystackResponse.json() as PaystackInitResponse;
+    let paystackResponse: Response;
+    try {
+      paystackResponse = await fetch('https://api.paystack.co/transaction/initialize', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${secret}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          email: user.email,
+          amount: payment.amount_kobo,
+          reference: payment.reference,
+          callback_url: callbackUrl,
+          currency: payment.currency,
+          metadata: { orderGroupId, customerId: user.id },
+        }),
+        signal: AbortSignal.timeout(12_000),
+      });
+    } catch {
+      logPaymentFailure('PAYSTACK_UNREACHABLE');
+      return NextResponse.json({
+        error: "We couldn't connect to Paystack. Your order is saved; try initializing payment again.",
+        code: 'PAYSTACK_UNREACHABLE',
+        retryable: true,
+        orderGroupId,
+      }, { status: 502 });
+    }
+
+    let paystack: PaystackInitResponse;
+    try {
+      paystack = await paystackResponse.json() as PaystackInitResponse;
+    } catch {
+      paystack = { status: false };
+    }
     if (!paystackResponse.ok || !paystack.status || !paystack.data?.access_code) {
       const { error: updateError } = await admin
         .from('payments')
@@ -163,7 +242,12 @@ export async function POST(request: NextRequest) {
         .eq('id', payment.id)
         .eq('status', 'initialized');
       if (updateError) throw new Error(`Paystack initialization failed and payment status could not be recorded: ${updateError.message}`);
-      return NextResponse.json({ error: paystack.message || 'Paystack could not initialize this payment.' }, { status: 502 });
+      logPaymentFailure('PAYSTACK_REJECTED');
+      return NextResponse.json({
+        error: "Paystack couldn't accept the payment request. Please contact support if this continues.",
+        code: 'PAYSTACK_REJECTED',
+        retryable: false,
+      }, { status: 502 });
     }
 
     const { error: saveError } = await admin
@@ -188,8 +272,11 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     const authResponse = roleErrorResponse(error);
     if (authResponse) return authResponse;
-    console.error('Payment initialization failed:', error);
-    const message = error instanceof Error ? error.message : 'Unexpected payment initialization failure.';
-    return NextResponse.json({ error: message }, { status: 500 });
+    logPaymentFailure('PAYMENT_INITIALIZATION_FAILED');
+    return NextResponse.json({
+      error: "We couldn't start checkout. Please contact support if this continues.",
+      code: 'PAYMENT_INITIALIZATION_FAILED',
+      retryable: false,
+    }, { status: 500 });
   }
 }

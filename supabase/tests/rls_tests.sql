@@ -493,7 +493,7 @@ insert into public.order_groups (
 values (
   'e1000000-0000-4000-8000-000000000004',
   'a1000000-0000-4000-8000-000000000004',
-  'ready_for_pickup',
+  'paid',
   'rls-rider-own-group',
   '{"city":"Ikenne","area":"Test","line1":"4 Test Road"}',
   180000, 'NGN', 80000, 0
