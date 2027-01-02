@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { AlertCircle, CheckCircle2, Clock3, RefreshCw } from 'lucide-react';
 import type { OrderState } from '@/lib/constants';
 import { OrderStatusTimeline } from '@/components/customer/order-status-timeline';
+import { OrderRiderMap } from '@/components/customer/order-rider-map';
 import { PreparationEta } from '@/components/customer/preparation-eta';
 import { PaystackCheckoutButton } from '@/components/payments/paystack-checkout-button';
 import type { PreparationOrder } from '@/lib/orders/preparation-eta';
@@ -162,9 +163,13 @@ export function OrderPaymentStatus({
         )}
       </section>
 
+      {(orderStatus === 'picked_up' || orderStatus === 'in_transit') && (
+        <OrderRiderMap orderGroupId={orderId} />
+      )}
+
       <div className="rounded-2xl border border-line bg-white p-4 sm:p-5">
         <h2 className="mb-4 font-extrabold text-ink">Order timeline</h2>
-        <OrderStatusTimeline current={status === 'paid' ? 'paid' : orderStatus} />
+        <OrderStatusTimeline current={status === 'paid' && orderStatus === 'payment_pending' ? 'paid' : orderStatus} />
       </div>
 
       {status !== 'paid' && <PaystackCheckoutButton orderId={orderId} />}
