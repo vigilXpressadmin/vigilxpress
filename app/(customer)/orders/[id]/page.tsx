@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { PackageSearch } from 'lucide-react';
 import { OrderPaymentStatus } from '@/components/customer/order-payment-status';
+import type { PreparationOrder } from '@/lib/orders/preparation-eta';
 import { ORDER_STATES } from '@/lib/constants';
 import { formatKobo } from '@/lib/shared/money';
 import { requirePageRole } from '@/lib/auth/require-role';
@@ -37,7 +38,7 @@ export default async function OrderDetailPage({
   const [{ data: orders, error: ordersError }, { data: payments, error: paymentsError }] = await Promise.all([
     supabase
       .from('orders')
-      .select('id, status, created_at')
+      .select('id, status, accepted_at, prep_time_minutes, created_at')
       .eq('order_group_id', group.id)
       .order('created_at', { ascending: true }),
     supabase
@@ -107,6 +108,12 @@ export default async function OrderDetailPage({
         reference={reference}
         deliveryPin={deliveryPin}
         orderStatus={orderStatus || (paymentStatus === 'paid' ? 'paid' : 'payment_pending')}
+        preparationOrders={(orders || []).map((order) => ({
+          id: order.id,
+          status: order.status,
+          accepted_at: order.accepted_at,
+          prep_time_minutes: order.prep_time_minutes,
+        })) satisfies PreparationOrder[]}
       />
     </div>
   );

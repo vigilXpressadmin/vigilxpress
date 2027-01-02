@@ -5,7 +5,9 @@ import { useRouter } from 'next/navigation';
 import { AlertCircle, CheckCircle2, Clock3, RefreshCw } from 'lucide-react';
 import type { OrderState } from '@/lib/constants';
 import { OrderStatusTimeline } from '@/components/customer/order-status-timeline';
+import { PreparationEta } from '@/components/customer/preparation-eta';
 import { PaystackCheckoutButton } from '@/components/payments/paystack-checkout-button';
+import type { PreparationOrder } from '@/lib/orders/preparation-eta';
 
 type PaymentStatus = 'paid' | 'pending' | 'failed';
 
@@ -15,6 +17,7 @@ interface OrderPaymentStatusProps {
   reference?: string;
   deliveryPin: string | null;
   orderStatus: OrderState;
+  preparationOrders: PreparationOrder[];
 }
 
 export function OrderPaymentStatus({
@@ -23,6 +26,7 @@ export function OrderPaymentStatus({
   reference,
   deliveryPin: initialPin,
   orderStatus,
+  preparationOrders,
 }: OrderPaymentStatusProps) {
   const [status, setStatus] = useState(initialStatus);
   const [deliveryPin, setDeliveryPin] = useState(initialPin);
@@ -132,6 +136,10 @@ export function OrderPaymentStatus({
             </p>
           </div>
         </div>
+
+        {status === 'paid' && (
+          <PreparationEta orderGroupId={orderId} initialOrders={preparationOrders} />
+        )}
 
         {status === 'paid' && deliveryPin && (
           <div className="mt-4 rounded-xl border border-emerald-200 bg-white/80 p-3">
