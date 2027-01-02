@@ -6,6 +6,7 @@ export interface Product { id: string; store_id: string; category_id: string | n
 export interface OrderGroup { id: string; customer_id: string; status: string; idempotency_key: string; delivery_address: Json; payable_kobo: number; currency: string; created_at: string; updated_at: string; }
 export interface Order { id: string; order_group_id: string; merchant_id: string; store_id: string; status: string; subtotal_kobo: number; merchant_allocation_kobo: number; created_at: string; updated_at: string; }
 export interface Payment { id: string; order_group_id: string; provider: string; reference: string; access_code: string | null; amount_kobo: number; currency: string; status: string; idempotency_key: string; verified_at: string | null; created_at: string; updated_at: string; }
+export interface OrderChatMessage { id: string; order_group_id: string; sender_id: string; body: string; created_at: string; }
 
 type Table<
   Row extends Record<string, unknown>,
@@ -24,12 +25,24 @@ export interface Database {
       payments: Table<Payment & { method: string } & Record<string, unknown>>;
       orders: Table<Order & Record<string, unknown>>;
       order_items: Table<{
+        id: string;
         order_id: string;
         product_id: string;
+        name_snapshot: string;
         unit_price_kobo: number;
         quantity: number;
         total_kobo: number;
+        created_at: string;
       } & Record<string, unknown>>;
+      order_chat_messages: Table<
+        OrderChatMessage & Record<string, unknown>,
+        {
+          order_group_id: string;
+          sender_id: string;
+          body: string;
+        } & Partial<Pick<OrderChatMessage, 'id' | 'created_at'>> & Record<string, unknown>,
+        never
+      >;
       stores: Table<Store & { is_demo: boolean } & Record<string, unknown>>;
       merchants: Table<Merchant & { is_demo: boolean } & Record<string, unknown>>;
       products: Table<Product & { is_demo: boolean } & Record<string, unknown>>;

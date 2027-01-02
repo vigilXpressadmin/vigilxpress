@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 import { PackageSearch } from 'lucide-react';
-import { OrderPaymentStatus } from '@/components/customer/order-payment-status';
+import { OrderPaymentStatus, type CustomerOrderItem } from '@/components/customer/order-payment-status';
 import type { PreparationOrder } from '@/lib/orders/preparation-eta';
 import { ORDER_STATES } from '@/lib/constants';
 import { formatKobo } from '@/lib/shared/money';
@@ -50,6 +50,18 @@ export default async function OrderDetailPage({
   if (ordersError) throw new Error(`Unable to load order timeline: ${ordersError.message}`);
   if (paymentsError) throw new Error(`Unable to load payment status: ${paymentsError.message}`);
 
+  const orderIds = (orders || []).map((order) => order.id);
+  let items: CustomerOrderItem[] = [];
+  if (orderIds.length) {
+    const { data: itemRows, error: itemsError } = await supabase
+      .from('order_items')
+      .select('id, order_id, name_snapshot, quantity, total_kobo')
+      .in('order_id', orderIds)
+      .order('created_at', { ascending: true });
+    if (itemsError) throw new Error(`Unable to load order items: ${itemsError.message}`);
+    items = itemRows || [];
+  }
+
   const reference = typeof query.reference === 'string' ? query.reference : undefined;
   let paymentStatus: PaymentStatus = group.status === 'paid'
     || payments?.some((payment) => payment.status === 'paid')
@@ -84,6 +96,10 @@ export default async function OrderDetailPage({
 
   const currentStatus = orders?.[0]?.status || group.status;
   const orderStatus = ORDER_STATES.find((state) => state === currentStatus);
+  const terminalOrderStatuses = new Set(['delivered', 'cancelled', 'refunded', 'exception']);
+  const chatClosed = !['paid', 'partially_refunded'].includes(group.status)
+    || !orders?.length
+    || orders.every((order) => terminalOrderStatuses.has(order.status));
 
   return (
     <div className="mx-auto w-full max-w-3xl space-y-5 px-4 py-6 sm:px-6 sm:py-8">
@@ -104,6 +120,7 @@ export default async function OrderDetailPage({
 
       <OrderPaymentStatus
         orderId={group.id}
+        userId={user.id}
         initialStatus={paymentStatus}
         reference={reference}
         deliveryPin={deliveryPin}
@@ -114,6 +131,8 @@ export default async function OrderDetailPage({
           accepted_at: order.accepted_at,
           prep_time_minutes: order.prep_time_minutes,
         })) satisfies PreparationOrder[]}
+        items={items}
+        chatClosed={chatClosed}
       />
     </div>
   );

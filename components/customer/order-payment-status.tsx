@@ -4,30 +4,46 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertCircle, CheckCircle2, Clock3, RefreshCw } from 'lucide-react';
 import type { OrderState } from '@/lib/constants';
+import { OrderChat } from '@/components/customer/order-chat';
 import { OrderStatusTimeline } from '@/components/customer/order-status-timeline';
 import { OrderRiderMap } from '@/components/customer/order-rider-map';
 import { PreparationEta } from '@/components/customer/preparation-eta';
 import { PaystackCheckoutButton } from '@/components/payments/paystack-checkout-button';
+import { formatKobo } from '@/lib/shared/money';
 import type { PreparationOrder } from '@/lib/orders/preparation-eta';
 
 type PaymentStatus = 'paid' | 'pending' | 'failed';
 
+export type CustomerOrderItem = {
+  id: string;
+  order_id: string;
+  name_snapshot: string;
+  quantity: number;
+  total_kobo: number;
+};
+
 interface OrderPaymentStatusProps {
   orderId: string;
+  userId: string;
   initialStatus: PaymentStatus;
   reference?: string;
   deliveryPin: string | null;
   orderStatus: OrderState;
   preparationOrders: PreparationOrder[];
+  items: CustomerOrderItem[];
+  chatClosed: boolean;
 }
 
 export function OrderPaymentStatus({
   orderId,
+  userId,
   initialStatus,
   reference,
   deliveryPin: initialPin,
   orderStatus,
   preparationOrders,
+  items,
+  chatClosed,
 }: OrderPaymentStatusProps) {
   const [status, setStatus] = useState(initialStatus);
   const [deliveryPin, setDeliveryPin] = useState(initialPin);
@@ -172,7 +188,29 @@ export function OrderPaymentStatus({
         <OrderStatusTimeline current={status === 'paid' && orderStatus === 'payment_pending' ? 'paid' : orderStatus} />
       </div>
 
+      <section className="rounded-2xl border border-line bg-white p-4 sm:p-5">
+        <h2 className="mb-4 font-extrabold text-ink">Items</h2>
+        {items.length ? (
+          <ul className="space-y-3">
+            {items.map((item) => (
+              <li key={item.id} className="flex items-start justify-between gap-3 text-sm">
+                <span className="min-w-0 break-words text-ink">
+                  <strong className="mr-1 font-extrabold">{item.quantity}×</strong>
+                  {item.name_snapshot}
+                </span>
+                <span className="shrink-0 font-semibold text-neutral-600">{formatKobo(item.total_kobo)}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-neutral-600">No item details recorded.</p>
+        )}
+      </section>
+
       {status !== 'paid' && <PaystackCheckoutButton orderId={orderId} />}
+      {status === 'paid' && (
+        <OrderChat orderGroupId={orderId} userId={userId} initialClosed={chatClosed} />
+      )}
     </div>
   );
 }
