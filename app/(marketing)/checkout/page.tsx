@@ -45,13 +45,13 @@ export default function CheckoutPage() {
     instructions: '',
   });
 
-  const [user, setUser] = useState<{ id: string; email?: string } | null>(null);
   const [loadingAuth, setLoadingAuth] = useState(true);
   const [orderGroupId, setOrderGroupId] = useState<string | null>(null);
   const [retryOrderGroupId, setRetryOrderGroupId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState('');
   const [submissionError, setSubmissionError] = useState<{
+    code: string;
     message: string;
     retryable: boolean;
   } | null>(null);
@@ -89,10 +89,6 @@ export default function CheckoutPage() {
             router.replace('/login?next=' + encodeURIComponent('/checkout'));
           }
           return;
-        }
-
-        if (isMounted) {
-          setUser(currentAuthUser);
         }
 
         // Attempt loading default saved address
@@ -175,8 +171,9 @@ export default function CheckoutPage() {
         error: authError,
       } = authResult;
 
-      if (authError || !currentUser?.email) {
+      if (authError || !currentUser) {
         setSubmissionError({
+          code: 'SIGN_IN_REQUIRED',
           message: 'We could not confirm your sign-in. Refresh the page and try again.',
           retryable: false,
         });
@@ -184,7 +181,6 @@ export default function CheckoutPage() {
       }
 
       phase = 'gateway';
-      const userEmail = currentUser.email;
 
       const res = await fetch('/api/payments/initialize', {
         method: 'POST',
@@ -199,7 +195,6 @@ export default function CheckoutPage() {
             priceKobo: item.priceKobo,
             name: item.name,
           })),
-          email: userEmail,
         }),
         signal: controller.signal,
       });
@@ -214,6 +209,7 @@ export default function CheckoutPage() {
           setRetryOrderGroupId(null);
         }
         setSubmissionError({
+          code: typeof data.code === 'string' ? data.code : 'PAYMENT_INITIALIZATION_FAILED',
           message: typeof data.error === 'string'
             ? data.error
             : "We couldn't start checkout. Please contact support if this continues.",
@@ -231,16 +227,19 @@ export default function CheckoutPage() {
     } catch (err: unknown) {
       if (controller.signal.aborted || (err instanceof Error && err.name === 'TimeoutError')) {
         setSubmissionError({
+          code: 'PAYMENT_INITIALIZATION_FAILED',
           message: 'Payment setup took too long. Check your account before trying again to avoid a duplicate order.',
           retryable: false,
         });
       } else if (phase === 'auth') {
         setSubmissionError({
+          code: 'SIGN_IN_REQUIRED',
           message: 'We could not confirm your sign-in. Refresh the page and try again.',
           retryable: false,
         });
       } else {
         setSubmissionError({
+          code: 'PAYMENT_INITIALIZATION_FAILED',
           message: "We couldn't start checkout. Please contact support if this continues.",
           retryable: false,
         });
@@ -484,7 +483,14 @@ export default function CheckoutPage() {
                       className="mt-0.5 shrink-0 text-amber-900"
                       aria-hidden="true"
                     />
-                    <p>{submissionError.message}</p>
+                    <div>
+                      <p>{submissionError.message}</p>
+                      {submissionError.code === 'EMAIL_INVALID' && (
+                        <Link href="/account" className="mt-1 inline-block font-bold underline">
+                          Go to your profile
+                        </Link>
+                      )}
+                    </div>
                   </div>
                   {submissionError.retryable && (
                     <GlassButton
@@ -520,8 +526,6 @@ export default function CheckoutPage() {
                     orderGroupId={orderGroupId}
                     accessCode={accessCode || undefined}
                     reference={reference || undefined}
-                    email={user?.email || undefined}
-                    amountKobo={totalKobo}
                     onPaid={() => {
                       clear();
                       setPaymentSuccess(true);

@@ -1,9 +1,9 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { CreditCard, CheckCircle2, ShieldCheck } from 'lucide-react';
 import { triggerPaystackPayment, type PaystackTransactionResult } from '@/lib/payments/paystack-client';
-import { createClient } from '@/lib/supabase/client';
 import { useToast } from '@/components/ui/toast';
 import { LiquidWaveSpinner } from '@/components/ui/spinner-10';
 
@@ -11,8 +11,6 @@ interface PaystackCheckoutButtonProps {
   orderGroupId: string;
   accessCode?: string;
   reference?: string;
-  email?: string;
-  amountKobo?: number;
   onPaid?: () => void;
 }
 
@@ -20,8 +18,6 @@ export function PaystackCheckoutButton({
   orderGroupId,
   accessCode: propAccessCode,
   reference: propReference,
-  email,
-  amountKobo,
   onPaid,
 }: PaystackCheckoutButtonProps) {
   const isTestMode = process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY?.startsWith('pk_test_') ?? false;
@@ -29,13 +25,18 @@ export function PaystackCheckoutButton({
   const [reference, setReference] = useState(propReference || '');
   const [loading, setLoading] = useState(false);
   const [verifying, setVerifying] = useState(false);
+  const [initializing, setInitializing] = useState(!propAccessCode);
+  const [initializationError, setInitializationError] = useState<'EMAIL_INVALID' | 'INITIALIZATION_FAILED' | null>(null);
   const [message, setMessage] = useState('');
   const [paid, setPaid] = useState(false);
   const [deliveryPin, setDeliveryPin] = useState<string | null>(null);
   const { showToast } = useToast();
 
   useEffect(() => {
-    if (propAccessCode) setAccessCode(propAccessCode);
+    if (propAccessCode) {
+      setAccessCode(propAccessCode);
+      setInitializationError(null);
+    }
     if (propReference) setReference(propReference);
   }, [propAccessCode, propReference]);
 
@@ -45,23 +46,27 @@ export function PaystackCheckoutButton({
 
     let isMounted = true;
     async function initPayment() {
+      setInitializing(true);
+      setInitializationError(null);
       try {
         const res = await fetch('/api/payments/initialize', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            orderGroupId,
-            email,
-            items: [{ productId: 'order-group', priceKobo: amountKobo || 100000, qty: 1 }],
-          }),
+          body: JSON.stringify({ orderGroupId }),
         });
         const data = await res.json();
-        if (data.success && isMounted) {
+        if (!res.ok || !data.success || typeof data.accessCode !== 'string') {
+          if (isMounted) {
+            setInitializationError(data.code === 'EMAIL_INVALID' ? 'EMAIL_INVALID' : 'INITIALIZATION_FAILED');
+          }
+        } else if (isMounted) {
           setAccessCode(data.accessCode);
           setReference(data.reference);
         }
-      } catch (err) {
-        console.warn('PaystackCheckoutButton: init error', err);
+      } catch {
+        if (isMounted) setInitializationError('INITIALIZATION_FAILED');
+      } finally {
+        if (isMounted) setInitializing(false);
       }
     }
 
@@ -69,7 +74,7 @@ export function PaystackCheckoutButton({
     return () => {
       isMounted = false;
     };
-  }, [accessCode, orderGroupId, email, amountKobo]);
+  }, [accessCode, orderGroupId]);
 
   const verifyPayment = async (txnReference: string) => {
     setVerifying(true);
@@ -108,36 +113,14 @@ export function PaystackCheckoutButton({
   };
 
   const handlePay = async () => {
+    if (!accessCode) return;
     setLoading(true);
-    setMessage('Connecting to Paystack gateway…');
+    setMessage('Opening Paystack checkout modal…');
 
     try {
-      // Authoritatively resolve email from props or active Supabase session
-      let activeEmail = (email || '').trim();
-      if (!activeEmail) {
-        const supabase = createClient();
-        const {
-          data: { user: authUser },
-        } = await supabase.auth.getUser();
-        if (authUser?.email) {
-          activeEmail = authUser.email.trim();
-        }
-      }
-
-      if (!activeEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(activeEmail)) {
-        setLoading(false);
-        setMessage('A valid email address is required for payment.');
-        showToast('Please sign in with a valid email to complete payment', 'error');
-        return;
-      }
-
-      setMessage('Opening Paystack checkout modal…');
-
       await triggerPaystackPayment({
-        accessCode: accessCode || undefined,
+        accessCode,
         reference: reference || undefined,
-        email: activeEmail,
-        amountKobo: amountKobo || undefined,
         onSuccess: (result: PaystackTransactionResult) => {
           verifyPayment(result.reference || reference);
         },
@@ -179,14 +162,16 @@ export function PaystackCheckoutButton({
     <div className="mt-3 space-y-2.5">
       <button
         type="button"
-        disabled={loading || verifying}
+        disabled={loading || verifying || initializing || !accessCode}
         onClick={handlePay}
         className="btn-primary w-full py-3.5 shadow-md shadow-brand-500/20 flex items-center justify-center gap-2 text-sm font-black disabled:opacity-50"
       >
-        {loading || verifying ? (
+        {loading || verifying || initializing ? (
           <>
             <LiquidWaveSpinner size="sm" hideText />
-            <span>{verifying ? 'Verifying payment…' : 'Connecting to Paystack…'}</span>
+            <span>
+              {verifying ? 'Verifying payment…' : initializing ? 'Preparing secure payment…' : 'Connecting to Paystack…'}
+            </span>
           </>
         ) : (
           <>
@@ -209,6 +194,18 @@ export function PaystackCheckoutButton({
       {message && (
         <p className="text-center text-xs text-neutral-600 bg-neutral-100 p-2 rounded-lg">
           {message}
+        </p>
+      )}
+      {initializationError && (
+        <p role="alert" className="text-center text-xs text-neutral-600 bg-neutral-100 p-2 rounded-lg">
+          {initializationError === 'EMAIL_INVALID' ? (
+            <>
+              Your account needs a valid email before you can pay{' '}
+              <Link href="/account" className="font-bold underline">Go to your profile</Link>
+            </>
+          ) : (
+            "We couldn't initialize your payment. Please try again later."
+          )}
         </p>
       )}
     </div>

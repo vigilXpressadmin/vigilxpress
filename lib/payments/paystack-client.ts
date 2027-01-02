@@ -8,10 +8,8 @@ export interface PaystackTransactionResult {
 }
 
 export interface PaystackTriggerOptions {
-  accessCode?: string;
+  accessCode: string;
   reference?: string;
-  email?: string;
-  amountKobo?: number;
   onSuccess?: (result: PaystackTransactionResult) => void;
   onCancel?: () => void;
   onError?: (error: unknown) => void;
@@ -68,11 +66,27 @@ export function loadPaystackInline(): Promise<void> {
   });
 }
 
+function toTransactionResult(response: unknown, fallbackReference = ''): PaystackTransactionResult {
+  if (typeof response !== 'object' || response === null) {
+    return { reference: fallbackReference };
+  }
+
+  const result: PaystackTransactionResult = {
+    reference: 'reference' in response && typeof response.reference === 'string'
+      ? response.reference
+      : fallbackReference,
+  };
+  if ('status' in response && typeof response.status === 'string') result.status = response.status;
+  if ('trans' in response && typeof response.trans === 'string') result.trans = response.trans;
+  if ('message' in response && typeof response.message === 'string') result.message = response.message;
+  return result;
+}
+
 /**
- * Triggers the official Paystack inline popup modal.
- * Supports both access_code (server-initialized) and inline parameters.
+ * Opens a server-initialized Paystack transaction in the inline popup.
  */
 export async function triggerPaystackPayment(options: PaystackTriggerOptions): Promise<void> {
+  if (!options.accessCode) throw new Error('Paystack transaction is not initialized');
   const publicKey = process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY;
   if (!publicKey) throw new Error('Paystack public key is not configured');
 
@@ -82,81 +96,41 @@ export async function triggerPaystackPayment(options: PaystackTriggerOptions): P
     throw new Error('Paystack Inline script failed to initialize');
   }
 
-  // Strategy 1: If accessCode is available, use Paystack setup with access_code
-  if (options.accessCode) {
-    try {
-      const handler = window.PaystackPop.setup({
-        key: publicKey,
-        access_code: options.accessCode,
-        callback: (response: { reference?: string; trans?: string; status?: string }) => {
-          const res: PaystackTransactionResult = {
-            reference: response.reference || options.reference || '',
-            status: response.status || 'success',
-            trans: response.trans,
-          };
-          window.dispatchEvent(
-            new CustomEvent('vigilxpress:paystack-popup-success', { detail: res })
-          );
-          options.onSuccess?.(res);
-        },
-        onClose: () => {
-          window.dispatchEvent(new CustomEvent('vigilxpress:paystack-popup-cancel'));
-          options.onCancel?.();
-        },
-      });
+  const resumeCallbacks = {
+    onSuccess: (response: unknown) => options.onSuccess?.(
+      toTransactionResult(response, options.reference)
+    ),
+    onCancel: () => options.onCancel?.(),
+    onError: (error: unknown) => options.onError?.(error),
+  };
 
-      if (handler && typeof handler.openIframe === 'function') {
-        handler.openIframe();
-        return;
-      }
-    } catch {
-      // Fall through to resumeTransaction if available
-    }
-
-    if (typeof window.PaystackPop.resumeTransaction === 'function') {
-      window.PaystackPop.resumeTransaction(options.accessCode, {
-        onSuccess: (resp) => {
-          const res = (resp as PaystackTransactionResult) || {
-            reference: options.reference || '',
-          };
-          options.onSuccess?.(res);
-        },
-        onCancel: () => options.onCancel?.(),
-        onError: (err) => options.onError?.(err),
-      });
-      return;
-    }
+  try {
+    const handler = window.PaystackPop.setup({
+      key: publicKey,
+      access_code: options.accessCode,
+      callback: (response: { reference?: string; trans?: string; status?: string }) => {
+        const result: PaystackTransactionResult = {
+          reference: response.reference || options.reference || '',
+          status: response.status || 'success',
+          trans: response.trans,
+        };
+        window.dispatchEvent(
+          new CustomEvent('vigilxpress:paystack-popup-success', { detail: result })
+        );
+        options.onSuccess?.(result);
+      },
+      onClose: () => {
+        window.dispatchEvent(new CustomEvent('vigilxpress:paystack-popup-cancel'));
+        options.onCancel?.();
+      },
+    });
+    handler.openIframe();
+    return;
+  } catch (error) {
+    if (typeof window.PaystackPop.resumeTransaction !== 'function') throw error;
+    window.PaystackPop.resumeTransaction(options.accessCode, resumeCallbacks);
+    return;
   }
-
-  const customerEmail = (options.email || '').trim();
-  if (!customerEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail)) {
-    throw new Error('A valid email address is required to launch Paystack payment.');
-  }
-
-  // Strategy 2: Direct client inline setup with public key, email, amount, and reference
-  const handler = window.PaystackPop.setup({
-    key: publicKey,
-    email: customerEmail,
-    amount: options.amountKobo || 100000,
-    ref: options.reference || `VX-${Date.now()}`,
-    currency: 'NGN',
-    callback: (response: { reference: string }) => {
-      const res: PaystackTransactionResult = {
-        reference: response.reference,
-        status: 'success',
-      };
-      window.dispatchEvent(
-        new CustomEvent('vigilxpress:paystack-popup-success', { detail: res })
-      );
-      options.onSuccess?.(res);
-    },
-    onClose: () => {
-      window.dispatchEvent(new CustomEvent('vigilxpress:paystack-popup-cancel'));
-      options.onCancel?.();
-    },
-  });
-
-  handler.openIframe();
 }
 
 /**

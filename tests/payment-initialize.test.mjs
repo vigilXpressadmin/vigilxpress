@@ -25,6 +25,29 @@ test('checkout only offers retries for explicitly retryable errors', () => {
   assert.match(checkout, /orderGroupId: retryOrderGroupId \|\| undefined/);
 });
 
+test('Paystack uses a validated masked auth-session email and the client only opens server transactions', () => {
+  const route = read('app/api/payments/initialize/route.ts');
+  const checkout = read('app/(marketing)/checkout/page.tsx');
+  const button = read('components/payments/paystack-checkout-button.tsx');
+  const paystackClient = read('lib/payments/paystack-client.ts');
+
+  assert.match(route, /const \{ user \} = await requireRole\('customer'\)/);
+  assert.match(route, /const email = typeof user\.email === 'string' \? user\.email\.trim\(\) : ''/);
+  assert.match(route, /emailSchema\.safeParse\(email\)/);
+  assert.match(route, /maskEmail\(email\)/);
+  assert.match(route, /email,\s*amount: payment\.amount_kobo/);
+  assert.doesNotMatch(route, /\.from\('profiles'\)/);
+
+  assert.doesNotMatch(checkout, /email\s*:/);
+  assert.match(checkout, /code === 'EMAIL_INVALID'/);
+  assert.match(checkout, /href="\/account"/);
+  assert.doesNotMatch(button, /email\s*:|createClient|auth\.getUser/);
+  assert.match(button, /body: JSON\.stringify\(\{ orderGroupId \}\)/);
+  assert.match(button, /triggerPaystackPayment\(\{\s*accessCode/);
+  assert.doesNotMatch(paystackClient, /email\s*:/);
+  assert.match(paystackClient, /access_code: options\.accessCode/);
+});
+
 test('RLS helper grant is additive and does not grant checkout or payment RPCs', () => {
   const migrationPath = fs.readdirSync(path.join(root, 'supabase/migrations'))
     .find((name) => name.includes('grant_has_active_role_to_authenticated'));

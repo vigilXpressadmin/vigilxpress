@@ -35,6 +35,15 @@ type PaymentFailure = {
   status: number;
 };
 
+const emailSchema = z.string().email();
+
+function maskEmail(email: string) {
+  if (!email) return '(missing)';
+  const separator = email.indexOf('@');
+  if (separator <= 0) return `${email[0]}***`;
+  return `${email[0]}***@${email[separator + 1] || '*'}***`;
+}
+
 function mapCheckoutRpcFailure(message: string): PaymentFailure {
   const normalized = message.toLowerCase();
   if (normalized.includes('you cannot place an order at your own store')) {
@@ -86,6 +95,17 @@ function logPaymentFailure(code: string) {
 export async function POST(request: NextRequest) {
   try {
     const { user } = await requireRole('customer');
+    const email = typeof user.email === 'string' ? user.email.trim() : '';
+    console.info(`[payments/initialize] auth email for Paystack: ${maskEmail(email)}`);
+    if (!emailSchema.safeParse(email).success) {
+      logPaymentFailure('EMAIL_INVALID');
+      return NextResponse.json({
+        error: 'Your account needs a valid email before you can pay',
+        code: 'EMAIL_INVALID',
+        retryable: false,
+      }, { status: 400 });
+    }
+
     let input: z.infer<typeof requestSchema>;
     try {
       input = requestSchema.parse(await request.json());
@@ -96,9 +116,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Request body must be valid JSON.' }, { status: 400 });
     }
 
-    if (!user.email) {
-      return NextResponse.json({ error: 'A verified account email is required for Paystack.' }, { status: 400 });
-    }
     const secret = process.env.PAYSTACK_SECRET_KEY;
     const siteUrl = process.env.NEXT_PUBLIC_SITE_URL;
     if (!secret || !siteUrl) {
@@ -210,7 +227,7 @@ export async function POST(request: NextRequest) {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          email: user.email,
+          email,
           amount: payment.amount_kobo,
           reference: payment.reference,
           callback_url: callbackUrl,
