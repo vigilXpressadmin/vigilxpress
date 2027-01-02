@@ -112,6 +112,14 @@ export function OrderPaymentStatus({
     };
   }, [initialStatus, orderId, reference, router]);
 
+  useEffect(() => {
+    if (status !== 'paid' || !['ready_for_pickup', 'rider_assigned', 'picked_up', 'in_transit'].includes(orderStatus)) {
+      return;
+    }
+    const refresh = window.setInterval(() => router.refresh(), 15_000);
+    return () => window.clearInterval(refresh);
+  }, [orderStatus, router, status]);
+
   async function refreshOrder() {
     setRefreshing(true);
     router.refresh();
@@ -179,7 +187,7 @@ export function OrderPaymentStatus({
         )}
       </section>
 
-      {(orderStatus === 'picked_up' || orderStatus === 'in_transit') && (
+      {status === 'paid' && ['rider_assigned', 'picked_up', 'in_transit'].includes(orderStatus) && (
         <OrderRiderMap orderGroupId={orderId} />
       )}
 

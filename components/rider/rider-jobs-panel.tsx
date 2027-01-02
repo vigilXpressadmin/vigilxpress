@@ -190,9 +190,12 @@ export function RiderJobsPanel() {
         await wakeLock.current.release();
         wakeLock.current = null;
       }
-      setNotice(action === 'accept' ? 'Job accepted. Open Active to continue.' : 'Offer declined.');
+      if (action === 'accept') {
+        router.replace('/rider/active');
+        return;
+      }
+      setNotice('Offer declined.');
       await loadJobs();
-      if (action === 'accept') router.push('/rider/active');
     } catch (respondError) {
       setNotice(respondError instanceof Error ? respondError.message : 'Could not respond to this offer.');
       await loadJobs().catch(() => undefined);

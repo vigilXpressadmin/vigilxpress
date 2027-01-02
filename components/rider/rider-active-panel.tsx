@@ -251,22 +251,41 @@ export function RiderActivePanel() {
               ))}
             </ol>
 
+            <section className="space-y-3 rounded-xl border border-line bg-soft/50 p-3" aria-label="Pickup and drop-off">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wide text-neutral-500">Pickup</p>
+                <p className="mt-1 break-words text-sm font-semibold text-ink">{job.pickup.address || job.pickup.area}</p>
+              </div>
+              <div className="border-t border-line pt-3">
+                <p className="text-xs font-bold uppercase tracking-wide text-neutral-500">Drop-off</p>
+                <p className="mt-1 break-words text-sm font-semibold text-ink">{job.dropoff.address || job.dropoff.area}</p>
+              </div>
+            </section>
+
             {!delivered && (
-              <div className="flex flex-wrap gap-2">
+              <div className="grid grid-cols-2 gap-3">
                 {!pickedUp && (
                   <>
-                    <a className="btn-secondary min-h-12 flex-1" href={mapsUrl(job.pickup.address, job.pickup.area)} target="_blank" rel="noreferrer"><Navigation size={17} /> Go to pickup</a>
-                    <button type="button" className="btn-primary min-h-12 flex-1" disabled={busy} onClick={() => orderId && void updateOrder(orderId, 'picked_up')}>Confirm pickup</button>
+                    <a className="btn-secondary min-h-12" href={mapsUrl(job.pickup.address, job.pickup.area)} target="_blank" rel="noreferrer"><Navigation size={17} /> Navigate</a>
+                    {merchant.phone ? (
+                      <a className="btn-secondary min-h-12" href={`tel:${merchant.phone}`}><Phone size={16} /> Call merchant</a>
+                    ) : <span />}
+                    <button type="button" className="btn-primary min-h-12 col-span-2" disabled={busy} onClick={() => orderId && void updateOrder(orderId, 'picked_up')}>Confirm pickup</button>
                   </>
                 )}
                 {pickedUp && !arriving && (
-                  <a className="btn-secondary min-h-12 flex-1" href={mapsUrl(job.dropoff.address, job.dropoff.area)} target="_blank" rel="noreferrer"><Navigation size={17} /> Navigate to customer</a>
+                  <>
+                    <a className="btn-secondary min-h-12" href={mapsUrl(job.dropoff.address, job.dropoff.area)} target="_blank" rel="noreferrer"><Navigation size={17} /> Navigate</a>
+                    {job.customer.phone ? (
+                      <a className="btn-secondary min-h-12" href={`tel:${job.customer.phone}`}><Phone size={16} /> Call customer</a>
+                    ) : <span />}
+                  </>
                 )}
                 {pickedUp && !arriving && (
-                  <button type="button" className="btn-primary min-h-12 flex-1" disabled={busy} onClick={() => orderId && void updateOrder(orderId, 'arriving')}>Mark as arriving</button>
+                  <button type="button" className="btn-primary min-h-12 col-span-2" disabled={busy} onClick={() => orderId && void updateOrder(orderId, 'arriving')}>Mark as arriving</button>
                 )}
                 {arriving && (
-                  <button type="button" className="btn-primary min-h-12 w-full" onClick={() => { setPinOrderId(orderId || null); setPin(''); setPinNotice(null); }}>Enter PIN</button>
+                  <button type="button" className="btn-primary min-h-12 col-span-2" onClick={() => { setPinOrderId(orderId || null); setPin(''); setPinNotice(null); }}>Enter PIN</button>
                 )}
               </div>
             )}
@@ -297,9 +316,7 @@ export function RiderActivePanel() {
                 <p className="flex items-start gap-2"><MapPin size={16} className="mt-0.5 flex-none" />Pickup: {job.pickup.address || job.pickup.area}</p>
                 <p className="flex items-start gap-2"><MapPin size={16} className="mt-0.5 flex-none" />Drop-off: {job.dropoff.address || job.dropoff.area}</p>
                 <div className="flex flex-wrap gap-2">
-                  {merchant.phone && <a className="btn-secondary min-h-12" href={`tel:${merchant.phone}`}><Phone size={16} /> Call merchant</a>}
                   {merchantWhatsapp && <a className="btn-secondary min-h-12" href={merchantWhatsapp} target="_blank" rel="noreferrer">WhatsApp merchant</a>}
-                  {job.customer.phone && <a className="btn-secondary min-h-12" href={`tel:${job.customer.phone}`}><Phone size={16} /> Call customer</a>}
                   {customerWhatsapp && <a className="btn-secondary min-h-12" href={customerWhatsapp} target="_blank" rel="noreferrer">WhatsApp customer</a>}
                 </div>
               </div>

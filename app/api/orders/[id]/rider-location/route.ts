@@ -38,7 +38,7 @@ export async function GET(
         .from('orders')
         .select('id')
         .eq('order_group_id', group.id)
-        .in('status', ['picked_up', 'in_transit'])
+        .in('status', ['rider_assigned', 'picked_up', 'in_transit'])
         .limit(1),
       admin
         .from('delivery_jobs')
