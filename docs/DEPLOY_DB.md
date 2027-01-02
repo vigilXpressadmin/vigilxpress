@@ -76,7 +76,6 @@ project:
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | DEV publishable key; if unavailable, set `NEXT_PUBLIC_SUPABASE_ANON_KEY` instead |
 | `SUPABASE_SERVICE_ROLE_KEY` | DEV service-role secret; server-side only, never `NEXT_PUBLIC_` |
 | `NEXT_PUBLIC_SITE_URL` | The DEV app's public URL, or `http://localhost:3000` for local app development |
-| `NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY` | Paystack test public key |
 | `PAYSTACK_SECRET_KEY` | Paystack test secret key |
 | `NEXT_PUBLIC_SHOW_DEMO` | `true` only when intentionally previewing clearly labelled demo data; otherwise `false` |
 

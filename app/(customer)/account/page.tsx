@@ -35,7 +35,7 @@ const columns: Column<CustomerOrderSummary>[] = [
         href={`/orders/${row.id}`}
         className="font-bold text-brand-600 hover:text-brand-700 inline-flex items-center gap-1 no-underline"
       >
-        <span>#{row.id}</span>
+        <span>#{row.id.slice(0, 8)}</span>
         <ExternalLink size={12} />
       </Link>
     ),
@@ -137,7 +137,7 @@ export default function CustomerAccountPage() {
               });
 
               return {
-                id: g.id.slice(0, 8),
+                id: g.id,
                 store: storeName,
                 total: `₦${((g.payable_kobo || 0) / 100).toLocaleString('en-NG', { minimumFractionDigits: 2 })}`,
                 status: g.status,

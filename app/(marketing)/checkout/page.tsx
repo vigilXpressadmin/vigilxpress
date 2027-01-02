@@ -8,13 +8,11 @@ import {
   MapPin,
   CreditCard,
   ArrowLeft,
-  CheckCircle2,
   AlertTriangle,
 } from 'lucide-react';
 import { useCart } from '@/lib/cart/use-cart';
 import { formatKobo } from '@/lib/shared/money';
 import { createClient } from '@/lib/supabase/client';
-import { PaystackCheckoutButton } from '@/components/payments/paystack-checkout-button';
 import { useToast } from '@/components/ui/toast';
 import { LiquidWaveSpinner } from '@/components/ui/spinner-10';
 import { GlassButton } from '@/components/ui/glass';
@@ -46,7 +44,6 @@ export default function CheckoutPage() {
   });
 
   const [loadingAuth, setLoadingAuth] = useState(true);
-  const [orderGroupId, setOrderGroupId] = useState<string | null>(null);
   const [retryOrderGroupId, setRetryOrderGroupId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState('');
@@ -55,7 +52,6 @@ export default function CheckoutPage() {
     message: string;
     retryable: boolean;
   } | null>(null);
-  const [paymentSuccess, setPaymentSuccess] = useState(false);
   const submissionInFlight = useRef(false);
 
   // Auth guard: redirect unauthenticated users to /login with return URL
@@ -127,9 +123,6 @@ export default function CheckoutPage() {
     };
   }, [router]);
 
-  const [accessCode, setAccessCode] = useState<string | null>(null);
-  const [reference, setReference] = useState<string | null>(null);
-
   async function handleCreateOrder() {
     if (submissionInFlight.current) return;
 
@@ -153,6 +146,7 @@ export default function CheckoutPage() {
     const controller = new AbortController();
     const timeoutId = window.setTimeout(() => controller.abort(), 15_000);
     let phase: 'auth' | 'gateway' = 'auth';
+    let redirecting = false;
 
     try {
       const supabase = createClient();
@@ -182,31 +176,29 @@ export default function CheckoutPage() {
 
       phase = 'gateway';
 
-      const res = await fetch('/api/payments/initialize', {
+      const isRetry = Boolean(retryOrderGroupId);
+      const res = await fetch(
+        isRetry ? '/api/payments/initialize-existing-order' : '/api/payments/initialize',
+        {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        body: JSON.stringify(isRetry ? { orderId: retryOrderGroupId } : {
           address,
-          orderGroupId: retryOrderGroupId || undefined,
           items: items.map((item) => ({
             productId: item.productId,
             qty: item.qty,
-            merchantId: item.merchantId,
-            priceKobo: item.priceKobo,
-            name: item.name,
           })),
         }),
         signal: controller.signal,
-      });
+        }
+      );
 
       const data = await res.json();
 
-      if (!res.ok || !data.success || !data.orderGroupId) {
+      if (!res.ok || !data.success || typeof data.orderId !== 'string' || typeof data.authorization_url !== 'string') {
         const retryable = data.retryable === true && data.code === 'PAYSTACK_UNREACHABLE';
-        if (retryable && typeof data.orderGroupId === 'string') {
-          setRetryOrderGroupId(data.orderGroupId);
-        } else {
-          setRetryOrderGroupId(null);
+        if (typeof data.orderId === 'string') {
+          setRetryOrderGroupId(data.orderId);
         }
         setSubmissionError({
           code: typeof data.code === 'string' ? data.code : 'PAYMENT_INITIALIZATION_FAILED',
@@ -218,12 +210,11 @@ export default function CheckoutPage() {
         return;
       }
 
-      setRetryOrderGroupId(null);
-      setOrderGroupId(data.orderGroupId);
-      setAccessCode(data.accessCode);
-      setReference(data.reference);
-      setMessage('Order initialized. Click below to pay securely with Paystack.');
-      showToast('Order created! Please complete payment below.', 'success');
+      clear();
+      setRetryOrderGroupId(data.orderId);
+      setMessage('Taking you to Paystack...');
+      redirecting = true;
+      window.location.assign(data.authorization_url);
     } catch (err: unknown) {
       if (controller.signal.aborted || (err instanceof Error && err.name === 'TimeoutError')) {
         setSubmissionError({
@@ -246,33 +237,11 @@ export default function CheckoutPage() {
       }
     } finally {
       window.clearTimeout(timeoutId);
-      submissionInFlight.current = false;
-      setSubmitting(false);
+      if (!redirecting) {
+        submissionInFlight.current = false;
+        setSubmitting(false);
+      }
     }
-  }
-
-  if (paymentSuccess) {
-    return (
-      <div className="container-x pt-32 pb-20">
-        <div className="card p-12 text-center max-w-lg mx-auto bg-white shadow-xl">
-          <div className="w-16 h-16 rounded-full bg-ok/10 text-ok grid place-items-center mx-auto mb-4">
-            <CheckCircle2 size={36} />
-          </div>
-          <h1 className="text-2xl font-black text-ink">Payment Confirmed!</h1>
-          <p className="mt-2 text-sm text-neutral-600 leading-relaxed">
-            Your payment was successfully verified by our servers. The kitchens have been dispatched to begin preparation.
-          </p>
-          <div className="mt-8 flex flex-col sm:flex-row gap-3 justify-center">
-            <Link href="/account" className="btn-primary no-underline">
-              View Active Orders
-            </Link>
-            <Link href="/stores" className="btn-secondary no-underline">
-              Back to Stores
-            </Link>
-          </div>
-        </div>
-      </div>
-    );
   }
 
   // Show full-screen loader while auth is resolving
@@ -504,38 +473,28 @@ export default function CheckoutPage() {
                   )}
                 </div>
               )}
-              {!orderGroupId ? (
-                <button
-                  type="button"
-                  onClick={handleCreateOrder}
-                  disabled={submitting || !items.length || pricingLoading || Boolean(pricingError)}
-                  className="btn-primary w-full py-3.5 shadow-md shadow-brand-500/20 disabled:opacity-50"
+              <button
+                type="button"
+                onClick={() => void handleCreateOrder()}
+                disabled={submitting || (!retryOrderGroupId && !items.length) || pricingLoading || Boolean(pricingError)}
+                className="btn-primary flex min-h-12 w-full items-center justify-center gap-2 py-3.5 shadow-md shadow-brand-500/20 disabled:opacity-50"
+              >
+                {submitting ? (
+                  <>
+                    <LiquidWaveSpinner size="sm" hideText />
+                    <span>Taking you to Paystack...</span>
+                  </>
+                ) : (
+                  <span>{retryOrderGroupId ? 'Try payment again' : 'Pay securely with Paystack'}</span>
+                )}
+              </button>
+              {retryOrderGroupId && (
+                <Link
+                  href={`/orders/${retryOrderGroupId}`}
+                  className="mt-3 block text-center text-xs font-bold text-brand-700 underline"
                 >
-                  {submitting ? (
-                    <span className="inline-flex items-center justify-center gap-2">
-                      <LiquidWaveSpinner size="sm" hideText />
-                      <span>Starting secure payment...</span>
-                    </span>
-                  ) : (
-                    <span>Proceed to Paystack Payment</span>
-                  )}
-                </button>
-              ) : (
-                <div className="space-y-3">
-                  <PaystackCheckoutButton
-                    orderGroupId={orderGroupId}
-                    accessCode={accessCode || undefined}
-                    reference={reference || undefined}
-                    onPaid={() => {
-                      clear();
-                      setPaymentSuccess(true);
-                      showToast('Payment verified successfully!', 'success');
-                    }}
-                  />
-                  <p className="text-center text-xs text-ok font-bold">
-                    Order created (#{orderGroupId.slice(0, 8)}). Complete popup above.
-                  </p>
-                </div>
+                  Open your saved order
+                </Link>
               )}
 
               {message && <p className="mt-3 text-xs text-neutral-500 text-center">{message}</p>}

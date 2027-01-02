@@ -87,7 +87,7 @@ export interface UseCartReturn {
 }
 
 export function useCart(): UseCartReturn {
-  const [, setTick] = useState(0);
+  const [items, setItems] = useState<CartItem[]>([]);
   const [pricing, setPricing] = useState<PricingSettings | null>(null);
   const [pricingLoading, setPricingLoading] = useState(true);
   const [pricingError, setPricingError] = useState<string | null>(null);
@@ -119,7 +119,7 @@ export function useCart(): UseCartReturn {
         if (active) setPricingLoading(false);
       });
 
-    const handleUpdate = () => setTick((t) => t + 1);
+    const handleUpdate = () => setItems([...globalCart]);
     listeners.add(handleUpdate);
 
     // Sync across browser tabs
@@ -175,8 +175,6 @@ export function useCart(): UseCartReturn {
     globalCart = [];
     notify();
   }, []);
-
-  const items = globalCart;
 
   const itemCount = useMemo(
     () => items.reduce((sum, item) => sum + (item.qty || 0), 0),

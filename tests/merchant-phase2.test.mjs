@@ -231,7 +231,6 @@ test('environment check accepts either public Supabase key and only reports miss
     getMissingEnvNames({
       NEXT_PUBLIC_SUPABASE_URL: 'http://127.0.0.1:54321',
       NEXT_PUBLIC_SUPABASE_ANON_KEY: 'test-anon-key',
-      NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY: 'pk_test_example',
       PAYSTACK_SECRET_KEY: 'sk_test_example',
       NEXT_PUBLIC_SITE_URL: 'http://localhost:3000',
     }),
@@ -242,7 +241,6 @@ test('environment check accepts either public Supabase key and only reports miss
       NEXT_PUBLIC_SUPABASE_URL: 'http://127.0.0.1:54321',
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'test-publishable-key',
       SUPABASE_SERVICE_ROLE_KEY: 'test-service-key',
-      NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY: 'pk_test_example',
       PAYSTACK_SECRET_KEY: 'sk_test_example',
       NEXT_PUBLIC_SITE_URL: 'http://localhost:3000',
     }),

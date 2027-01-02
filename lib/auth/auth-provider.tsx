@@ -27,19 +27,40 @@ async function readAuthQuery<T>(
   requestName: 'usable roles' | 'profiles',
   request: PromiseLike<{ data: T; error: unknown }>
 ): Promise<QueryRead<T>> {
+  const startedAt = Date.now();
   let timeout: ReturnType<typeof setTimeout> | undefined;
+  let timedOut = false;
 
   try {
     const result = await Promise.race([
       Promise.resolve(request),
       new Promise<never>((_, reject) => {
-        timeout = setTimeout(() => reject(new Error('timeout')), 8000);
+        timeout = setTimeout(() => {
+          timedOut = true;
+          reject(new Error('timeout'));
+        }, 8000);
       }),
     ]);
-    if (result.error) throw new Error('query failed');
+    if (result.error) {
+      const details = typeof result.error === 'object' && result.error !== null
+        ? result.error as { code?: unknown; message?: unknown }
+        : {};
+      console.warn(`Auth ${requestName} read failed or timed out`, {
+        cause: 'supabase_error',
+        durationMs: Date.now() - startedAt,
+        ...(typeof details.code === 'string' ? { code: details.code } : {}),
+        ...(typeof details.message === 'string' ? { message: details.message } : {}),
+      });
+      return { ok: false };
+    }
     return { ok: true, data: result.data };
-  } catch {
-    console.warn(`Auth ${requestName} read failed or timed out`);
+  } catch (error) {
+    const details = error instanceof Error ? error.message : undefined;
+    console.warn(`Auth ${requestName} read failed or timed out`, {
+      cause: timedOut ? 'timeout' : 'request_error',
+      durationMs: Date.now() - startedAt,
+      ...(details ? { message: details } : {}),
+    });
     return { ok: false };
   } finally {
     if (timeout) clearTimeout(timeout);

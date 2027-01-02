@@ -1,35 +1,113 @@
-import React from 'react';
-import { OrderStatusTimeline } from '@/components/customer/order-status-timeline';
+import { notFound } from 'next/navigation';
 import { PackageSearch } from 'lucide-react';
+import { OrderPaymentStatus } from '@/components/customer/order-payment-status';
+import { ORDER_STATES } from '@/lib/constants';
+import { formatKobo } from '@/lib/shared/money';
+import { requirePageRole } from '@/lib/auth/require-role';
+import { createAdminClient } from '@/lib/supabase/admin';
+import {
+  PaymentVerificationError,
+  verifyStoredPayment,
+} from '@/lib/payments/paystack-verification';
 
 export const metadata = {
   title: 'Order Status Timeline',
 };
 
+type PaymentStatus = 'paid' | 'pending' | 'failed';
+
 export default async function OrderDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ reference?: string | string[] }>;
 }) {
-  const { id } = await params;
+  const [{ id }, query] = await Promise.all([params, searchParams]);
+  const { supabase, user } = await requirePageRole('customer', `/orders/${id}`);
+  const { data: group, error: groupError } = await supabase
+    .from('order_groups')
+    .select('id, status, payable_kobo, currency, created_at')
+    .eq('id', id)
+    .eq('customer_id', user.id)
+    .maybeSingle();
+  if (groupError) throw new Error(`Unable to load order: ${groupError.message}`);
+  if (!group) notFound();
+
+  const [{ data: orders, error: ordersError }, { data: payments, error: paymentsError }] = await Promise.all([
+    supabase
+      .from('orders')
+      .select('id, status, created_at')
+      .eq('order_group_id', group.id)
+      .order('created_at', { ascending: true }),
+    supabase
+      .from('payments')
+      .select('reference, status, created_at')
+      .eq('order_group_id', group.id)
+      .order('created_at', { ascending: false }),
+  ]);
+  if (ordersError) throw new Error(`Unable to load order timeline: ${ordersError.message}`);
+  if (paymentsError) throw new Error(`Unable to load payment status: ${paymentsError.message}`);
+
+  const reference = typeof query.reference === 'string' ? query.reference : undefined;
+  let paymentStatus: PaymentStatus = group.status === 'paid'
+    || payments?.some((payment) => payment.status === 'paid')
+    ? 'paid'
+    : payments?.[0]?.status === 'failed'
+      ? 'failed'
+      : 'pending';
+  let deliveryPin: string | null = null;
+
+  if (reference) {
+    try {
+      const result = await verifyStoredPayment(reference, user.id, group.id);
+      paymentStatus = result.status;
+      deliveryPin = result.status === 'paid' ? result.deliveryPin || null : null;
+    } catch (error) {
+      paymentStatus = error instanceof PaymentVerificationError
+        && (error.status === 404 || error.status === 409)
+        ? 'failed'
+        : 'pending';
+    }
+  }
+
+  if (paymentStatus === 'paid' && !deliveryPin) {
+    const admin = createAdminClient();
+    const { data: pin, error: pinError } = await admin.rpc('customer_get_delivery_pin', {
+      p_order_group_id: group.id,
+      p_customer_id: user.id,
+    });
+    if (pinError) throw new Error(`Unable to load the delivery PIN: ${pinError.message}`);
+    deliveryPin = pin;
+  }
+
+  const currentStatus = orders?.[0]?.status || group.status;
+  const orderStatus = ORDER_STATES.find((state) => state === currentStatus);
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        <div className="w-10 h-10 rounded-xl bg-brand-500/10 text-brand-500 grid place-items-center">
+    <div className="mx-auto w-full max-w-3xl space-y-5 px-4 py-6 sm:px-6 sm:py-8">
+      <header className="flex min-w-0 items-center gap-3">
+        <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-500/10 text-brand-600">
           <PackageSearch size={20} />
         </div>
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">
-            Order #{id}
+        <div className="min-w-0">
+          <h1 className="text-xl font-extrabold tracking-tight text-ink sm:text-2xl">
+            Order #{group.id.slice(0, 8)}
           </h1>
-          <p className="mt-0.5 text-xs text-neutral-500">Live order tracking and milestone progress</p>
+          <p className="mt-0.5 text-xs text-neutral-500">Payment and delivery updates</p>
         </div>
-      </div>
+        <p className="ml-auto shrink-0 text-sm font-extrabold text-ink">
+          {formatKobo(group.payable_kobo)}
+        </p>
+      </header>
 
-      <div className="card p-6">
-        <OrderStatusTimeline current="paid" />
-      </div>
+      <OrderPaymentStatus
+        orderId={group.id}
+        initialStatus={paymentStatus}
+        reference={reference}
+        deliveryPin={deliveryPin}
+        orderStatus={orderStatus || (paymentStatus === 'paid' ? 'paid' : 'payment_pending')}
+      />
     </div>
   );
 }

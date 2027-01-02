@@ -72,9 +72,8 @@ Before building or deploying on Vercel, navigate to **Project Settings > Environ
 | :--- | :---: | :--- | :--- |
 | `NEXT_PUBLIC_SUPABASE_URL` | **Yes** | Production, Preview, Development | Your Supabase project URL (`https://xyz.supabase.co`) |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (or `NEXT_PUBLIC_SUPABASE_ANON_KEY`) | **Yes** | Production, Preview, Development | Your Supabase public anonymous / publishable key |
-| `NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY` | **Yes** | Production, Preview, Development | Paystack public key (`pk_live_...` or `pk_test_...`) |
 | `NEXT_PUBLIC_SITE_URL` | **Yes** | Production, Preview, Development | Canonical domain (e.g. `https://vigilxpress.com` or Vercel URL) |
-| `PAYSTACK_SECRET_KEY` | **Yes** | Production, Preview, Development | Paystack secret key (`sk_live_...` or `sk_test_...`) |
+| `PAYSTACK_SECRET_KEY` | **Yes** | Production, Preview, Development | Server-only Paystack secret key (`sk_live_...` or `sk_test_...`) |
 
 > **IMPORTANT:** Variables prefixed with `NEXT_PUBLIC_*` are baked into the client bundle at build time. Whenever you add or edit a `NEXT_PUBLIC_*` variable in Vercel, you must trigger a **Redeploy** (with "Use existing Build Cache" unchecked) for the new values to take effect.
 

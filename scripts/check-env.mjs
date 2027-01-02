@@ -17,7 +17,6 @@ export function getMissingEnvNames(env) {
   }
   for (const name of [
     'SUPABASE_SERVICE_ROLE_KEY',
-    'NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY',
     'PAYSTACK_SECRET_KEY',
     'NEXT_PUBLIC_SITE_URL',
   ]) {

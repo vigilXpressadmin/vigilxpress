@@ -22,6 +22,17 @@ export interface Database {
   public: {
     Tables: {
       payments: Table<Payment & { method: string } & Record<string, unknown>>;
+      orders: Table<Order & Record<string, unknown>>;
+      order_items: Table<{
+        order_id: string;
+        product_id: string;
+        unit_price_kobo: number;
+        quantity: number;
+        total_kobo: number;
+      } & Record<string, unknown>>;
+      stores: Table<Store & { is_demo: boolean } & Record<string, unknown>>;
+      merchants: Table<Merchant & { is_demo: boolean } & Record<string, unknown>>;
+      products: Table<Product & { is_demo: boolean } & Record<string, unknown>>;
       financial_settings: Table<{ key: string; value: Json; updated_at: string } & Record<string, unknown>>;
       delivery_zones: Table<{
         id: string;
