@@ -13,7 +13,30 @@ const migration = fs.readFileSync(
   path.join(root, 'supabase/migrations', migrationName),
   'utf8'
 );
+const autoOfferMigrationName = fs.readdirSync(path.join(root, 'supabase/migrations'))
+  .find((name) => name.includes('auto_offer_ready_delivery_groups'));
+assert.ok(autoOfferMigrationName, 'Automatic rider-offer migration exists');
+const autoOfferMigration = fs.readFileSync(
+  path.join(root, 'supabase/migrations', autoOfferMigrationName),
+  'utf8'
+);
 const read = (relativePath) => fs.readFileSync(path.join(root, relativePath), 'utf8');
+
+test('automatic offers wait for every paid group order to be ready', () => {
+  assert.match(autoOfferMigration, /create or replace function private\.offer_ready_delivery_group/i);
+  assert.match(autoOfferMigration, /from public\.order_groups as og[\s\S]*where og\.id = new\.order_group_id\s+for update/i);
+  assert.match(autoOfferMigration, /v_group_status <> 'paid'/i);
+  assert.match(autoOfferMigration, /o\.status <> 'ready_for_pickup'/i);
+  assert.match(autoOfferMigration, /dj\.status = 'pending_assignment'[\s\S]*dz\.is_active[\s\S]*sa\.is_active/i);
+  assert.match(autoOfferMigration, /create trigger offer_delivery_group_when_ready[\s\S]*after update of status on public\.orders[\s\S]*new\.status = 'ready_for_pickup'/i);
+});
+
+test('automatic offers target eligible zoned riders, exclude the customer, and avoid duplicate live offers', () => {
+  assert.match(autoOfferMigration, /r\.approval_status = 'approved'[\s\S]*r\.is_online[\s\S]*r\.service_area_id = v_job\.service_area_id/i);
+  assert.match(autoOfferMigration, /r\.user_id <> v_customer_id[\s\S]*private\.has_active_role\(r\.user_id, 'rider'\)/i);
+  assert.match(autoOfferMigration, /existing\.delivery_job_id = v_job\.id[\s\S]*existing\.rider_id = r\.id[\s\S]*existing\.status in \('offered', 'accepted'\)/i);
+  assert.match(migration, /create or replace function public\.accept_delivery_offer[\s\S]*for update[\s\S]*update public\.delivery_assignments[\s\S]*else 'cancelled' end/i);
+});
 
 test('rider onboarding reuses rider and document tables and keeps applicants pending', () => {
   assert.match(migration, /create table if not exists public\.rider_bank_accounts/i);
