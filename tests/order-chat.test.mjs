@@ -11,6 +11,10 @@ const migration = fs.readFileSync(path.join(process.cwd(), 'supabase/migrations'
 const chat = fs.readFileSync('components/customer/order-chat.tsx', 'utf8');
 const page = fs.readFileSync('app/(customer)/orders/[id]/page.tsx', 'utf8');
 const status = fs.readFileSync('components/customer/order-payment-status.tsx', 'utf8');
+const merchantBoard = fs.readFileSync('components/merchant/merchant-order-board.tsx', 'utf8');
+const merchantOrdersApi = fs.readFileSync('app/api/merchant/orders/route.ts', 'utf8');
+const riderActive = fs.readFileSync('components/rider/rider-active-panel.tsx', 'utf8');
+const riderJobsApi = fs.readFileSync('app/api/rider/jobs/route.ts', 'utf8');
 
 test('order chat stores only bounded text and restricts reads to customer, merchant, or assigned rider', () => {
   assert.match(migration, /create table public\.order_chat_messages/i);
@@ -41,4 +45,15 @@ test('customer order page includes the group items and a Realtime chat with clea
   assert.match(chat, /min-h-12/);
   assert.match(chat, /backdrop-filter/);
   assert.match(status, /<OrderChat orderGroupId=\{orderId\}/);
+});
+
+test('merchant and rider order views reuse the inline chat with unread state', () => {
+  assert.match(merchantOrdersApi, /userId: ctx\.user\.id/);
+  assert.match(merchantBoard, /orderGroupId=\{order\.order_group_id\}[\s\S]*triggerPlacement="inline"/);
+  assert.match(riderJobsApi, /userId: user\.id/);
+  assert.match(riderJobsApi, /orderGroupId: job\.order_group_id/);
+  assert.match(riderActive, /orderGroupId=\{job\.orderGroupId\}[\s\S]*triggerPlacement="inline"/);
+  assert.match(chat, /aria-label=\{unread \? 'Open order chat, unread messages'/);
+  assert.match(chat, /localStorage\.setItem\(readStateKey/);
+  assert.match(chat, /min-h-12/);
 });

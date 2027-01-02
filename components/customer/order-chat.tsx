@@ -30,13 +30,16 @@ export function OrderChat({
   orderGroupId,
   userId,
   initialClosed,
+  triggerPlacement = 'sticky',
 }: {
   orderGroupId: string;
   userId: string;
   initialClosed: boolean;
+  triggerPlacement?: 'sticky' | 'inline';
 }) {
   const [open, setOpen] = useState(false);
   const [closed, setClosed] = useState(initialClosed);
+  const [unread, setUnread] = useState(false);
   const [messages, setMessages] = useState<OrderChatMessage[]>([]);
   const [draft, setDraft] = useState('');
   const [loading, setLoading] = useState(true);
@@ -49,7 +52,9 @@ export function OrderChat({
   const [reload, setReload] = useState(0);
   const clientRef = useRef<SupabaseBrowserClient | null>(null);
   const sendingRef = useRef(false);
+  const openRef = useRef(false);
   const router = useRouter();
+  const readStateKey = `order-chat-read:${userId}:${orderGroupId}`;
 
   useEffect(() => {
     setClosed(initialClosed);
@@ -98,7 +103,20 @@ export function OrderChat({
         if (error) {
           setLoadError(true);
         } else {
-          setMessages((current) => mergeMessages(current, (data || []).reverse()));
+          const loadedMessages = (data || []).reverse();
+          let lastReadAt: string | null = null;
+          try {
+            lastReadAt = window.localStorage.getItem(readStateKey);
+          } catch (storageError) {
+            console.warn('Unable to read order chat state:', storageError);
+          }
+          if (!openRef.current) {
+            const lastReadTime = lastReadAt ? Date.parse(lastReadAt) : Number.NEGATIVE_INFINITY;
+            setUnread(loadedMessages.some((message) => (
+              message.sender_id !== userId && Date.parse(message.created_at) > lastReadTime
+            )));
+          }
+          setMessages((current) => mergeMessages(current, loadedMessages));
         }
       } catch (error) {
         if (!cancelled) {
@@ -126,10 +144,12 @@ export function OrderChat({
             setLoadError(true);
             return;
           }
+          if (message.sender_id !== userId && !openRef.current) setUnread(true);
           setMessages((current) => mergeMessages(current, [message]));
         }
       )
-      .on(
+    if (triggerPlacement === 'sticky') {
+      channel.on(
         'postgres_changes',
         {
           event: 'UPDATE',
@@ -138,13 +158,14 @@ export function OrderChat({
           filter: `order_group_id=eq.${orderGroupId}`,
         },
         () => router.refresh()
-      )
-      .subscribe((status) => {
-        setConnected(status === 'SUBSCRIBED');
-        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-          setLoadError(true);
-        }
-      });
+      );
+    }
+    channel.subscribe((status) => {
+      setConnected(status === 'SUBSCRIBED');
+      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+        setLoadError(true);
+      }
+    });
 
     void loadMessages();
     return () => {
@@ -152,7 +173,28 @@ export function OrderChat({
       clientRef.current = null;
       void client.removeChannel(channel);
     };
-  }, [orderGroupId, reload, router]);
+  }, [orderGroupId, readStateKey, reload, router, triggerPlacement, userId]);
+
+  useEffect(() => {
+    if (!open || !messages.length) return;
+    const latestMessage = messages[messages.length - 1];
+    try {
+      window.localStorage.setItem(readStateKey, latestMessage.created_at);
+    } catch (storageError) {
+      console.warn('Unable to save order chat state:', storageError);
+    }
+  }, [messages, open, readStateKey]);
+
+  function openChat() {
+    openRef.current = true;
+    setUnread(false);
+    setOpen(true);
+  }
+
+  function closeChat() {
+    openRef.current = false;
+    setOpen(false);
+  }
 
   async function sendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -186,16 +228,21 @@ export function OrderChat({
 
   return (
     <>
-      <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-40 mx-auto max-w-3xl px-4 sm:px-6">
-        <div className="rounded-2xl border border-white/80 bg-white p-2 shadow-lg supports-[backdrop-filter:blur(12px)]:bg-white/90 supports-[backdrop-filter:blur(12px)]:backdrop-blur-md">
+      <div className={triggerPlacement === 'sticky'
+        ? 'fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-40 mx-auto max-w-3xl px-4 sm:px-6'
+        : 'w-full'}>
+        <div className={`rounded-2xl border border-white/80 bg-white p-2 shadow-lg supports-[backdrop-filter:blur(12px)]:bg-white/90 supports-[backdrop-filter:blur(12px)]:backdrop-blur-md ${
+          triggerPlacement === 'inline' ? 'shadow-sm' : ''
+        }`}>
           <button
             type="button"
-            onClick={() => setOpen(true)}
-            aria-label="Open order chat"
-            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 text-sm font-extrabold text-white hover:bg-brand-700"
+            onClick={openChat}
+            aria-label={unread ? 'Open order chat, unread messages' : 'Open order chat'}
+            className="relative flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 text-sm font-extrabold text-white hover:bg-brand-700"
           >
             <MessageCircle size={18} />
             Chat
+            {unread && <span className="absolute right-3 top-1/2 h-2.5 w-2.5 -translate-y-1/2 rounded-full bg-rose-500 ring-2 ring-white" />}
           </button>
         </div>
       </div>
@@ -205,7 +252,7 @@ export function OrderChat({
           <button
             type="button"
             aria-label="Close order chat"
-            onClick={() => setOpen(false)}
+            onClick={closeChat}
             className="absolute inset-0 bg-ink/35"
           />
           <section
@@ -222,7 +269,7 @@ export function OrderChat({
               </div>
               <button
                 type="button"
-                onClick={() => setOpen(false)}
+                onClick={closeChat}
                 className="grid min-h-12 min-w-12 shrink-0 place-items-center rounded-xl border border-line bg-white text-ink"
                 aria-label="Close chat"
               >

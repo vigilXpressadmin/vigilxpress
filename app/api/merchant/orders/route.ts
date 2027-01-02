@@ -43,6 +43,7 @@ export async function GET() {
     const orders = (ordersData || []) as OrderRow[];
     if (orders.length === 0) {
       return NextResponse.json({
+        userId: ctx.user.id,
         orders: [],
         merchant: ctx.merchant,
         store: ctx.store,
@@ -192,6 +193,7 @@ export async function GET() {
     });
 
     return NextResponse.json({
+      userId: ctx.user.id,
       orders: enriched,
       merchant: ctx.merchant,
       store: ctx.store,

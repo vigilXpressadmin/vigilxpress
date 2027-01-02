@@ -3,11 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertCircle, ChevronDown, MapPin, Phone, ShieldCheck, Navigation } from 'lucide-react';
+import { OrderChat } from '@/components/customer/order-chat';
 import { createClient } from '@/lib/supabase/client';
 
 interface RiderActiveJob {
   assignmentId: string;
   jobId: string;
+  orderGroupId: string;
   assignmentStatus: string;
   jobStatus: string;
   pickup: { name: string; area: string; address: string | null; phone: string | null; whatsapp: string | null };
@@ -20,6 +22,7 @@ interface RiderActiveJob {
 
 interface JobsResponse {
   riderId: string;
+  userId: string;
   isOnline: boolean;
   jobs: RiderActiveJob[];
 }
@@ -301,6 +304,15 @@ export function RiderActivePanel() {
                 </div>
               </div>
             </details>
+
+            {!delivered && data?.userId && (
+              <OrderChat
+                orderGroupId={job.orderGroupId}
+                userId={data.userId}
+                initialClosed={false}
+                triggerPlacement="inline"
+              />
+            )}
           </article>
         );
       })}

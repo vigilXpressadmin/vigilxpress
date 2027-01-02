@@ -43,6 +43,7 @@ export async function GET() {
         return {
           assignmentId: assignment.id,
           jobId: job.id,
+          orderGroupId: job.order_group_id,
           assignmentStatus: assignment.status,
           offeredAt: assignment.offered_at,
           jobStatus: job.status,
@@ -90,6 +91,7 @@ export async function GET() {
       return {
         assignmentId: assignment.id,
         jobId: job.id,
+        orderGroupId: job.order_group_id,
         assignmentStatus: assignment.status,
         offeredAt: assignment.offered_at,
         jobStatus: job.status,
@@ -115,6 +117,7 @@ export async function GET() {
 
     return NextResponse.json({
       riderId: rider.id,
+      userId: user.id,
       isOnline: rider.is_online,
       jobs: jobs.filter(Boolean),
     });

@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { useToast } from '@/components/ui/toast';
+import { OrderChat } from '@/components/customer/order-chat';
 import { formatKobo } from '@/lib/shared/money';
 import {
   Button,
@@ -101,6 +102,7 @@ function formatElapsed(isoString: string | null, nowMs: number): string {
 export function MerchantOrderBoard() {
   const { showToast } = useToast();
   const [orders, setOrders] = useState<MerchantOrder[]>([]);
+  const [userId, setUserId] = useState<string | null>(null);
   const [merchant, setMerchant] = useState<MerchantMeta | null>(null);
   const [store, setStore] = useState<StoreMeta | null>(null);
   const [loading, setLoading] = useState(true);
@@ -189,6 +191,7 @@ export function MerchantOrderBoard() {
         return;
       }
       setOrders(json.orders || []);
+      setUserId(json.userId || null);
       setMerchant(json.merchant || null);
       setStore(json.store || null);
       if (json.store?.default_prep_minutes) {
@@ -577,6 +580,15 @@ export function MerchantOrderBoard() {
             const isBusy = busyOrderId === order.id;
             const attention = order.status === 'paid' && (order.needs_attention || isOrderNeedsAttention(order, nowMs));
             const arrivalTime = order.paid_at || order.created_at;
+            const chatAvailable = Boolean(userId) && [
+              'paid',
+              'accepted',
+              'preparing',
+              'ready_for_pickup',
+              'rider_assigned',
+              'picked_up',
+              'in_transit',
+            ].includes(order.status);
 
             return (
               <Card
@@ -730,6 +742,15 @@ export function MerchantOrderBoard() {
                     <PackageCheck size={18} />
                     {isBusy ? 'Updating…' : 'Mark ready for pickup'}
                   </Button>
+                )}
+
+                {chatAvailable && userId && (
+                  <OrderChat
+                    orderGroupId={order.order_group_id}
+                    userId={userId}
+                    initialClosed={false}
+                    triggerPlacement="inline"
+                  />
                 )}
               </Card>
             );
